@@ -76,15 +76,76 @@ const publicClient = createPublicClient({
   transport: http(rpcUrl)
 });
 
-const server = new McpServer({
-  name: "phar-mcp",
-  version: "0.1.0"
-});
+const mcpServer = new McpServer(
+  {
+    name: "phar-mcp",
+    version: "0.2.0"
+  },
+  {
+    instructions: [
+      "Readonly Pharaoh DEX MCP on Avalanche C-Chain. This server never signs, sends, or broadcasts; all calldata is unsigned.",
+      "Pass big integers as decimal strings.",
+      "Flow: readonly read -> required_approvals -> build_tx -> simulate_tx.",
+      "Lean profile (default) exposes generic read/build tools plus domain planners; set PHARMCP_PROFILE=full for per-domain builder and validation-report tools."
+    ].join(" ")
+  }
+);
+
+// === TOOL PROFILES ===
+// Lean (default): 29 tools — generic discovery/build path plus domain orchestration.
+// Full (PHARMCP_PROFILE=full): all 42 tools, incl. per-domain builder sugar and validation telemetry.
+// Capability parity: every full-only builder maps 1:1 to pharaoh_build_tx via pharaoh_functions_list / pharaoh_function_inputs_get.
+
+const toolProfile = process.env.PHARMCP_PROFILE?.toLowerCase() === "full" ? "full" : "lean";
+
+const FULL_ONLY_TOOLS: Record<string, true> = {
+  pharaoh_vote_build_tx: true,
+  pharaoh_xphar_build_tx: true,
+  pharaoh_p33_build_tx: true,
+  pharaoh_autovault_build_tx: true,
+  pharaoh_legacy_liquidity_build_tx: true,
+  pharaoh_legacy_swap_build_tx: true,
+  pharaoh_cl_liquidity_build_tx: true,
+  pharaoh_cl_swap_build_tx: true,
+  pharaoh_universal_router_build_tx: true,
+  pharaoh_gauge_build_tx: true,
+  pharaoh_dlmm_build_tx: true,
+  pharaoh_validation_readiness_read: true,
+  pharaoh_acceptance_status_read: true
+};
+
+type ToolShape = Record<string, z.ZodType>;
+
+// Boundary handler type: `never` (bottom) makes any call-site handler assignable while
+// keeping the registrar honest — the SDK re-infers the real argument shape internally.
+type ToolHandler = (args: never, extra?: unknown) => unknown;
+
+interface McpToolServer {
+  tool(name: string, description: string, schema: ToolShape, handler: ToolHandler): void;
+  connect(transport: StdioServerTransport): Promise<void>;
+}
+
+// Boundary cast: the SDK's overloaded generic tool() signature cannot be re-expressed
+// outside its own internals; bind() preserves the instance receiver, and the runtime
+// surface (names, counts, profiles) is asserted by scripts/profile-check.mjs.
+type RawToolFn = (name: string, description: string, schema: unknown, handler: unknown) => void;
+const rawTool = mcpServer.tool.bind(mcpServer) as unknown as RawToolFn;
+
+const server: McpToolServer = {
+  tool(name, description, schema, handler) {
+    if (toolProfile === "full" || !(name in FULL_ONLY_TOOLS)) {
+      rawTool(name, description, schema, handler);
+    }
+  },
+  connect(transport) {
+    return mcpServer.connect(transport);
+  }
+};
 
 // === INPUT SCHEMAS ===
 
 const bigIntLikeSchema = z.union([z.string(), z.number()]);
-const workflowArgsSchema = z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers should be decimal strings.");
+const workflowArgsSchema = z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers as decimal strings.");
 const workflowValueSchema = bigIntLikeSchema.optional().describe("Native AVAX value in wei as a decimal string, hex string, or safe integer.");
 const blockTagSchema = z.enum(["latest", "earliest", "pending", "safe", "finalized"]);
 
@@ -148,6 +209,12 @@ server.tool(
   async () => jsonResult({
     chainId: CHAIN_ID,
     rpcUrl,
+    toolProfile,
+    ...(toolProfile === "lean"
+      ? {
+        fullProfileNote: "13 per-domain builder and validation-report tools are available by restarting the server with PHARMCP_PROFILE=full. Their capability is covered in lean mode by pharaoh_build_tx plus pharaoh_functions_list/pharaoh_function_inputs_get."
+      }
+      : {}),
     sourceUrls,
     registry: registryEntries()
   })
@@ -217,7 +284,7 @@ server.tool(
   {
     contract: z.string().describe("Contract key or display name from pharaoh_contracts_get."),
     functionName: z.string().describe("Function name or full signature. Use full signature for overloaded functions."),
-    args: z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers should be decimal strings."),
+    args: z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers as decimal strings."),
     addressOverride: z.string().optional().describe("Optional contract address override for the selected ABI."),
     blockTag: blockTagSchema.optional()
   },
@@ -318,7 +385,7 @@ server.tool(
 
 server.tool(
   "pharaoh_simulate_tx",
-  "Readonly eth-call simulation for unsigned Pharaoh calldata. Accepts either contract/functionName/args or raw to/data; never signs or broadcasts.",
+  "Readonly eth-call simulation for unsigned Pharaoh calldata. Accepts contract/functionName/args or raw to/data.",
   {
     account: z.string().describe("Account used as msg.sender for eth_call/simulateContract."),
     contract: z.string().optional().describe("Registered contract key/name for ABI-aware simulation."),
@@ -338,11 +405,11 @@ server.tool(
 // --- builder tools ---
 
   "pharaoh_build_tx",
-  "Encode unsigned transaction calldata for a verified Pharaoh contract function. This never signs or broadcasts.",
+  "Encode unsigned transaction calldata for a verified Pharaoh contract function.",
   {
     contract: z.string().describe("Contract key or display name from pharaoh_contracts_get."),
     functionName: z.string().describe("Function name or full signature. Use full signature for overloaded functions."),
-    args: z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers should be decimal strings."),
+    args: z.array(z.unknown()).optional().describe("ABI arguments as a JSON array. Large integers as decimal strings."),
     value: z.union([z.string(), z.number()]).optional().describe("Native AVAX value in wei as a decimal string, hex string, or safe integer."),
     addressOverride: z.string().optional().describe("Optional contract address override for the selected ABI.")
   },
@@ -595,14 +662,14 @@ server.tool(
 // --- planner tools ---
 
   "pharaoh_swap_plan",
-  "Plan a single-hop Pharaoh swap across legacy, CL, or DLMM: quote current state and return approval, builder, and simulation hints without signing or broadcasting.",
+  "Plan a single-hop swap across legacy, CL, or DLMM: quote, approval, builder, and simulation hints.",
   {
     protocol: z.enum(["legacy", "cl", "dlmm"]).optional(),
     side: z.enum(["exactIn", "exactOut"]),
     account: z.string().optional().describe("Optional account for allowance checks and simulation hints."),
     recipient: z.string().optional().describe("Swap recipient. Defaults to account when account is supplied."),
-    tokenIn: z.string().describe("Input token address. Use 0x0000000000000000000000000000000000000000 for native AVAX."),
-    tokenOut: z.string().describe("Output token address. Use 0x0000000000000000000000000000000000000000 for native AVAX where supported."),
+    tokenIn: z.string().describe("Input token address. Zero address = native AVAX."),
+    tokenOut: z.string().describe("Output token address. Zero address = native AVAX."),
     amountIn: bigIntLikeSchema.optional().describe("Required for exactIn."),
     amountOut: bigIntLikeSchema.optional().describe("Required for exactOut."),
     amountOutMin: bigIntLikeSchema.optional().describe("Optional exactIn slippage bound. If omitted, derived from quote and slippageBps."),
@@ -633,13 +700,13 @@ server.tool(
 // --- planner tools ---
 
   "pharaoh_swap_routes_find",
-  "Discover and rank direct or two-hop Pharaoh swap routes, including optional exact-in mixed legacy/CL routes, returning executable plan outputs without signing or broadcasting.",
+  "Discover and rank direct or two-hop routes, including optional exact-in mixed legacy/CL. Returns ranked executable plans.",
   {
     side: z.enum(["exactIn", "exactOut"]),
     account: z.string().optional().describe("Optional account for allowance checks and simulation hints."),
     recipient: z.string().optional().describe("Swap recipient. Defaults to account when account is supplied."),
-    tokenIn: z.string().describe("Input token address. Use 0x0000000000000000000000000000000000000000 for native AVAX."),
-    tokenOut: z.string().describe("Output token address. Use 0x0000000000000000000000000000000000000000 for native AVAX where supported."),
+    tokenIn: z.string().describe("Input token address. Zero address = native AVAX."),
+    tokenOut: z.string().describe("Output token address. Zero address = native AVAX."),
     amountIn: bigIntLikeSchema.optional().describe("Required for exactIn."),
     amountOut: bigIntLikeSchema.optional().describe("Required for exactOut."),
     protocols: z.array(z.enum(["legacy", "cl", "dlmm"])).optional().describe("Protocol families to search. Defaults to legacy, CL, and DLMM."),
@@ -664,13 +731,13 @@ server.tool(
 // --- planner tools ---
 
   "pharaoh_mixed_route_swap_plan",
-  "Plan an exact-in mixed legacy/CL Pharaoh swap route using MixedRouteQuoterV1 and UniversalRouter unsigned calldata, including native AVAX endpoint wrap/unwrap support.",
+  "Plan an exact-in mixed legacy/CL route via MixedRouteQuoterV1 with UniversalRouter calldata and native AVAX wrap/unwrap.",
   {
     side: z.enum(["exactIn"]).optional().describe("Only exactIn is supported because MixedRouteQuoterV1 does not support exactOutput."),
     account: z.string().optional().describe("Optional account for allowance checks and simulation hints."),
     recipient: z.string().optional().describe("Swap recipient. Defaults to account when account is supplied."),
-    tokenIn: z.string().describe("Input token address. Use 0x0000000000000000000000000000000000000000 for native AVAX at the route endpoint."),
-    tokenOut: z.string().describe("Output token address. Use 0x0000000000000000000000000000000000000000 for native AVAX at the route endpoint."),
+    tokenIn: z.string().describe("Input token address. Zero address = native AVAX at the route endpoint."),
+    tokenOut: z.string().describe("Output token address. Zero address = native AVAX at the route endpoint."),
     amountIn: bigIntLikeSchema.describe("Exact input amount."),
     amountOutMin: bigIntLikeSchema.optional().describe("Optional final output slippage bound. If omitted, derived from the mixed quote and slippageBps."),
     slippageBps: bigIntLikeSchema.optional().describe("Slippage tolerance in basis points for deriving amountOutMin. Defaults to 50."),
@@ -700,8 +767,8 @@ server.tool(
     refundTo: z.string().optional().describe("DLMM refundTo address. Defaults to recipient."),
     tokenA: z.string().optional().describe("Legacy/CL token A, or DLMM tokenX fallback."),
     tokenB: z.string().optional().describe("Legacy/CL token B, or DLMM tokenY fallback."),
-    tokenX: z.string().optional().describe("DLMM tokenX. Use 0x0000000000000000000000000000000000000000 for native AVAX."),
-    tokenY: z.string().optional().describe("DLMM tokenY. Use 0x0000000000000000000000000000000000000000 for native AVAX."),
+    tokenX: z.string().optional().describe("DLMM tokenX. Zero address = native AVAX."),
+    tokenY: z.string().optional().describe("DLMM tokenY. Zero address = native AVAX."),
     pair: z.string().optional().describe("Optional deployed DLMM pair override."),
     stable: z.boolean().optional().describe("Legacy stable flag. Defaults false."),
     tickSpacing: bigIntLikeSchema.optional(),
@@ -818,7 +885,16 @@ server.tool(
     deadline: bigIntLikeSchema.optional().describe("Required for execute(bytes,bytes[],uint256)."),
     value: workflowValueSchema
   },
-  async ({ functionName, commands, inputs, deadline, value }) => {
+  async (rawArgs) => {
+    // Registrar erases handler arg types (ToolHandler.args = never); assert the shape
+    // the zod schema above has already validated at runtime.
+    const { functionName, commands, inputs, deadline, value } = rawArgs as {
+      functionName: "execute(bytes,bytes[])" | "execute(bytes,bytes[],uint256)" | "collectRewards";
+      commands: string;
+      inputs?: string[];
+      deadline?: string | number;
+      value?: string | number;
+    };
     const commandCount = hexByteLength(commands, "commands");
     if (functionName !== "collectRewards") {
       if (!inputs) throw new Error("inputs is required for UniversalRouter execute.");

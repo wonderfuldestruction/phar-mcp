@@ -114,6 +114,11 @@ def main() -> int:
                     if is_error or text.startswith("MCP error"):
                         print(text, file=sys.stderr)
                     else:
+                        # Server emits compact JSON to minimize model-context cost; re-indent for humans.
+                        try:
+                            text = json.dumps(json.loads(text), indent=2)
+                        except json.JSONDecodeError:
+                            pass
                         print(text)
                 else:
                     out = sys.stderr if is_error else sys.stdout

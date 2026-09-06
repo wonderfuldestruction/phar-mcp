@@ -89,6 +89,25 @@ export function buildUnsignedTx({
   const fn = lookupFunction(abi, functionName);
   const to = addressOverride ? normalizeAddress(addressOverride, "addressOverride") : entry.address;
   const normalizedArgs = normalizeArgs(fn, args);
+
+  // Semantic guardrails previously only enforced in per-domain tool handlers, so the
+  // generic pharaoh_build_tx path gets identical protection (lean-profile parity).
+  if (entry.key === "universalRouter" && functionSignature(fn).startsWith("execute(")) {
+    const commands = normalizedArgs[0];
+    const inputs = normalizedArgs[1];
+    if (typeof commands === "string" && Array.isArray(inputs)) {
+      if (!/^0x(?:[0-9a-fA-F]{2})*$/.test(commands)) {
+        throw new Error("UniversalRouter commands must be 0x-prefixed even-length hex bytes.");
+      }
+      const commandCount = (commands.length - 2) / 2;
+      if (inputs.length !== commandCount) {
+        throw new Error(`UniversalRouter execute requires inputs.length (${inputs.length}) to match command byte count (${commandCount}).`);
+      }
+    }
+  }
+  if (addressOverride && (fn.name === "createGauge" || fn.name === "createClGauge")) {
+    throw new Error(`${fn.name} targets a registered factory address; do not pass addressOverride for that action.`);
+  }
   const txValue = value === undefined ? 0n : parseBigIntLike(value, "value");
   const data = encodeFunctionData({
     abi: [fn] as Abi,

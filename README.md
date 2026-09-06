@@ -37,6 +37,21 @@ Override with:
 AVALANCHE_RPC_URL="https://your.rpc.example" npm start
 ```
 
+## Tool Profiles
+
+The tool surface is profile-gated to keep model context small by default:
+
+| `PHARMCP_PROFILE` | Tools | Contents |
+|---|---|---|
+| unset (lean) | 29 | Discovery, generic read/build, domain reads, quotes, planners, approvals, simulate. |
+| `full` | 42 | Adds the 11 per-domain `*_build_tx` builders plus `pharaoh_validation_readiness_read` and `pharaoh_acceptance_status_read`. |
+
+```bash
+PHARMCP_PROFILE=full npm start
+```
+
+Lean loses no capability: every per-domain builder maps 1:1 onto `pharaoh_build_tx` after resolving the target with `pharaoh_functions_list` / `pharaoh_function_inputs_get`, and the UniversalRouter and gauge-factory guardrails are enforced inside the shared builder. Tool JSON responses are compact (no indentation); the CLI helper `scripts/call.py` pretty-prints locally. `pharaoh_contracts_get` reports the active profile.
+
 ## MCP Host Setup
 
 This server uses the **stdio** transport. Register it in your MCP host config pointing to `dist/index.js`.
@@ -119,6 +134,8 @@ Add to `.cursor/mcp.json` (project-local) or user settings:
 
 ## Tools
 
+All 42 tools are listed below; the 13 tools marked *(full profile)* are only registered when `PHARMCP_PROFILE=full`. In lean mode their callers use `pharaoh_build_tx` plus the discovery tools.
+
 - `pharaoh_contracts_get`: returns chain id, configured RPC URL, the official docs.phar.gg address registry, and source URLs.
 - `pharaoh_functions_list`: lists known ABI function names, signatures, state mutability, input schemas, and extraction status. Accepts an optional `contract` filter.
 - `pharaoh_docs_index_get`: fetches and lists live `docs.phar.gg` pages available to the MCP docs tools.
@@ -133,33 +150,33 @@ Add to `.cursor/mcp.json` (project-local) or user settings:
 - `pharaoh_build_tx`: encodes unsigned calldata for registered contract functions and returns `{ chainId, to, data, value, functionName, args, warning }`.
 - `pharaoh_encode_approval`: encodes ERC20 `approve`, ERC721 `approve`, ERC721/ERC1155 `setApprovalForAll`, or DLMM pool `approveForAll` calldata.
 - `pharaoh_required_approvals`: checks advisory ERC20, ERC721/ERC1155, and DLMM pool approvals for a workflow.
-- `pharaoh_vote_build_tx`: encodes unsigned calldata for voteModule and voter workflow actions.
+- `pharaoh_vote_build_tx` *(full profile)*: encodes unsigned calldata for voteModule and voter workflow actions.
 - `pharaoh_vote_read`: reads VoteModule stake/delegate state, Voter period votes, and pool/gauge voting status. It defaults period-sensitive reads to the next voting period.
-- `pharaoh_xphar_build_tx`: encodes unsigned calldata for xPHAR conversion, exit, rebase, approval, and transfer actions.
+- `pharaoh_xphar_build_tx` *(full profile)*: encodes unsigned calldata for xPHAR conversion, exit, rebase, approval, and transfer actions.
 - `pharaoh_xphar_read`: reads xPHAR conversion state, PHAR -> xPHAR conversion preflight quotes, and quote/static-simulates `exit(uint256)` slashing output.
-- `pharaoh_p33_build_tx`: encodes unsigned calldata for p33 ERC4626 deposit/mint/withdraw/redeem and automation actions.
+- `pharaoh_p33_build_tx` *(full profile)*: encodes unsigned calldata for p33 ERC4626 deposit/mint/withdraw/redeem and automation actions.
 - `pharaoh_p33_read`: reads p33 lock/account state and quotes whether ERC4626 deposit, mint, withdraw, or redeem actions are currently actionable.
 - `pharaoh_protocol_gates_read`: reads combined p33 live-unlock and DLMM normal-user pool-creation gates, separating protocol state from wallet balance/approval readiness.
-- `pharaoh_validation_readiness_read`: composes protocol gates, optional wallet positions, reward claimability, blockers, and next safe validation actions into one readonly MCP response.
-- `pharaoh_acceptance_status_read`: reads coverage-aware acceptance and continuation status for long-horizon planning.
-- `pharaoh_autovault_build_tx`: encodes unsigned calldata for the source-backed AutoVault deposit/withdraw/claim surface.
+- `pharaoh_validation_readiness_read` *(full profile)*: composes protocol gates, optional wallet positions, reward claimability, blockers, and next safe validation actions into one readonly MCP response.
+- `pharaoh_acceptance_status_read` *(full profile)*: reads coverage-aware acceptance and continuation status for long-horizon planning.
+- `pharaoh_autovault_build_tx` *(full profile)*: encodes unsigned calldata for the source-backed AutoVault deposit/withdraw/claim surface.
 - `pharaoh_autovault_read`: reads AutoVault global/account state and preflights deposit, withdraw, or native claim actions with optional static simulation.
-- `pharaoh_legacy_liquidity_build_tx`: encodes unsigned calldata for pairFactory `createPair` and router legacy liquidity actions.
-- `pharaoh_legacy_swap_build_tx`: encodes unsigned calldata for router legacy swap functions.
+- `pharaoh_legacy_liquidity_build_tx` *(full profile)*: encodes unsigned calldata for pairFactory `createPair` and router legacy liquidity actions.
+- `pharaoh_legacy_swap_build_tx` *(full profile)*: encodes unsigned calldata for router legacy swap functions.
 - `pharaoh_legacy_quote`: reads legacy router quotes, reserves, and pair addresses.
 - `pharaoh_swap_plan`: plans single-hop or same-protocol multi-hop legacy, CL, or DLMM swaps with current quote data, slippage bounds, approval hints, build-call hints, and simulation-call hints.
 - `pharaoh_swap_routes_find`: discovers and ranks direct or two-hop same-protocol legacy, CL, and DLMM swap routes, and optional exact-in mixed legacy/CL routes when `includeMixed=true`, returning executable planner outputs.
 - `pharaoh_mixed_route_swap_plan`: plans exact-in mixed legacy/CL routes with `MixedRouteQuoterV1`, source-backed UniversalRouter command encoding, native AVAX endpoint wrap/unwrap support, approval hints, and unsigned calldata.
 - `pharaoh_liquidity_plan`: plans a single-pool legacy, CL, or DLMM liquidity action with current reads, approval hints, slippage bounds, unsigned builder calls, blockers, and simulation hints. Blocked swap, mixed-route, and liquidity plans suppress nested approval calldata while `canBuild === false`.
 - `pharaoh_pool_discover`: discovers legacy, CL, and DLMM pools for a token pair, including state, gauge/FeeDistributor links, DLMM rewarder links, and builder hints.
-- `pharaoh_cl_liquidity_build_tx`: encodes unsigned calldata for Ramses V3 pool, position, and position reward actions.
-- `pharaoh_cl_swap_build_tx`: encodes unsigned calldata for swapRouter swap and periphery helper functions.
-- `pharaoh_universal_router_build_tx`: encodes unsigned calldata for UniversalRouter `execute` and `collectRewards` using pre-encoded command/input payloads.
+- `pharaoh_cl_liquidity_build_tx` *(full profile)*: encodes unsigned calldata for Ramses V3 pool, position, and position reward actions.
+- `pharaoh_cl_swap_build_tx` *(full profile)*: encodes unsigned calldata for swapRouter swap and periphery helper functions.
+- `pharaoh_universal_router_build_tx` *(full profile)*: encodes unsigned calldata for UniversalRouter `execute` and `collectRewards` using pre-encoded command/input payloads.
 - `pharaoh_cl_quote`: static-calls CL quoter contracts for exact input/output quote functions.
-- `pharaoh_gauge_build_tx`: encodes unsigned calldata for legacy gauge factory creation, CL gauge factory creation, deployed legacy gauge calls, and deployed GaugeV3 calls.
+- `pharaoh_gauge_build_tx` *(full profile)*: encodes unsigned calldata for legacy gauge factory creation, CL gauge factory creation, deployed legacy gauge calls, and deployed GaugeV3 calls.
 - `pharaoh_rewards_read`: reads reward state for legacy gauges, CL gauges, FeeDistributor instances, DLMM rewarders, AutoVault, and p33 reward/lock state.
 - `pharaoh_reward_claimability_read`: composes reward-state reads into an actionable claimability plan with blockers and unsigned-builder hints.
-- `pharaoh_dlmm_build_tx`: encodes unsigned calldata for DLMM router/factory liquidity and swaps, DLMM pool bin-token actions, and DLMM rewarder claims.
+- `pharaoh_dlmm_build_tx` *(full profile)*: encodes unsigned calldata for DLMM router/factory liquidity and swaps, DLMM pool bin-token actions, and DLMM rewarder claims.
 - `pharaoh_dlmm_quote`: discovers DLMM pools and reads swap quotes, active/bin state, prices, decoded hook address hints, and rewarder factory mappings.
 
 `pharaoh_build_tx` remains the generic escape hatch for any registered ABI function not covered by the workflow tools.

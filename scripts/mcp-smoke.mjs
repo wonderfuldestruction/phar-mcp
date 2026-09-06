@@ -1616,6 +1616,23 @@ function smokeVariant(name, args) {
   return null;
 }
 
+const toolProfile = process.env.PHARMCP_PROFILE?.toLowerCase() === "full" ? "full" : "lean";
+const FULL_ONLY_TOOLS = new Set([
+  "pharaoh_vote_build_tx",
+  "pharaoh_xphar_build_tx",
+  "pharaoh_p33_build_tx",
+  "pharaoh_autovault_build_tx",
+  "pharaoh_legacy_liquidity_build_tx",
+  "pharaoh_legacy_swap_build_tx",
+  "pharaoh_cl_liquidity_build_tx",
+  "pharaoh_cl_swap_build_tx",
+  "pharaoh_universal_router_build_tx",
+  "pharaoh_gauge_build_tx",
+  "pharaoh_dlmm_build_tx",
+  "pharaoh_validation_readiness_read",
+  "pharaoh_acceptance_status_read"
+]);
+
 const client = createClient();
 const results = [];
 let toolCount = 0;
@@ -1634,6 +1651,11 @@ try {
   results.push({ name: "tools/list", ok: true, detail: `${toolCount} tools` });
 
   for (const [name, args] of smokeCalls) {
+    process.stderr.write(`smoke ${toolProfile} ${name} ${args?.action ?? args?.functionName ?? ""}\n`);
+    if (toolProfile === "lean" && FULL_ONLY_TOOLS.has(name)) {
+      results.push({ name, ok: true, skipped: "full-only tool not registered in lean profile" });
+      continue;
+    }
     const response = await client.send("tools/call", { name, arguments: args });
     const validation = validateToolResponse(name, args, response);
     const parsedResult = parsePayload(extractText(response));
@@ -1664,7 +1686,8 @@ const acceptanceSmokeResult = results.find((result) => result.name === "pharaoh_
 const smokedAcceptanceTimestamp = acceptanceSmokeResult?.responseSummary?.timestamp ?? null;
 
 console.log(JSON.stringify({
-  schemaVersion: 1,
+  schemaVersion: 2,
+  toolProfile,
   timestamp: new Date().toISOString(),
   smokedAcceptanceTimestamp,
   ok: results.every((result) => result.ok),

@@ -17,8 +17,8 @@ export function jsonSafe(value: unknown): unknown {
   return value;
 }
 
-/** @summary Serialize a value to JSON string with BigInt-safe conversion and pretty formatting */
+/** @summary Serialize a value to JSON with BigInt-safe conversion. Compact (no pretty whitespace): every response byte is paid for in model context; clients that need human-readable output can re-indent locally. */
 
 export function stringifyJson(value: unknown): string {
-  return JSON.stringify(jsonSafe(value), null, 2);
+  return JSON.stringify(jsonSafe(value));
 }
