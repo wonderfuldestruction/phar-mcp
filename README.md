@@ -61,7 +61,7 @@ This server uses the **stdio** transport. Register it in your MCP host config po
 For LLM agents to self-install, inject the prompt:
 
 ```
-1. Clone the repository from `https://github.com/YOUR_REPO/phar-mcp`
+1. Clone the repository from `https://github.com/wonderfuldestruction/phar-mcp`
 2. Run `npm install && npm run build`
 3. Register the server in your MCP host config (see sections below)
 4. Verify with `npm run smoke:mcp`
