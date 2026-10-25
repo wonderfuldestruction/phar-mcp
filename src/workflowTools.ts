@@ -15,25 +15,25 @@ import {
 export const unsignedCalldataWarning = "Unsigned calldata only. This server never signs, sends, or simulates a transaction.";
 
 export const gaugeImplementationWarning =
-  "Unsigned calldata only. clGaugeV3 is an implementation ABI; addressOverride is required and must be the deployed GaugeV3 address you intend to call. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. clGaugeV3 is an implementation ABI. addressOverride is required and must be the deployed GaugeV3 address you intend to call. This server never signs, sends, or simulates a transaction.";
 
 export const legacyGaugeInstanceWarning =
-  "Unsigned calldata only. legacyGauge is a source-backed instance ABI; addressOverride is required and must be the deployed legacy gauge address you intend to call. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. legacyGauge is a source-backed instance ABI. addressOverride is required and must be the deployed legacy gauge address you intend to call. This server never signs, sends, or simulates a transaction.";
 
 export const sourceBackedAutoVaultWarning =
-  "Unsigned calldata only. autoVault is source-backed from app/live-read evidence and selector-backed against its EIP-1967 implementation; the proxy and implementation ABIs are not verified on public explorer endpoints. Verify the target and calldata before signing elsewhere.";
+  "Unsigned calldata only. autoVault is source-backed from app/live-read evidence and selector-backed against its EIP-1967 implementation. The proxy and implementation ABIs are not verified on public explorer endpoints. Verify the target and calldata before signing elsewhere.";
 
 export const p33OperatorAutomationWarning =
-  "Unsigned calldata only. p33 operator/protocol automation action; the caller must be authorized and current protocol/claimability state should be checked with pharaoh_protocol_gates_read or pharaoh_reward_claimability_read before signing elsewhere. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. p33 operator/protocol automation action. The caller must be authorized and current protocol/claimability state should be checked with pharaoh_protocol_gates_read or pharaoh_reward_claimability_read before signing elsewhere. This server never signs, sends, or simulates a transaction.";
 
 export const autoVaultOperatorAutomationWarning =
-  "Unsigned calldata only. AutoVault operator/protocol automation action on a source-backed ABI candidate; the caller must be authorized and current claimability/readiness state should be checked with pharaoh_reward_claimability_read before signing elsewhere. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. AutoVault operator/protocol automation action on a source-backed ABI candidate. The caller must be authorized and current claimability/readiness state should be checked with pharaoh_reward_claimability_read before signing elsewhere. This server never signs, sends, or simulates a transaction.";
 
 export const gaugeAdminWarning =
-  "Unsigned calldata only. Gauge reward/admin action on an implementation ABI; caller permissions and target deployed gauge address must be verified before signing elsewhere. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. Gauge reward/admin action on an implementation ABI. Caller permissions and target deployed gauge address must be verified before signing elsewhere. This server never signs, sends, or simulates a transaction.";
 
 export const legacyGaugeAdminWarning =
-  "Unsigned calldata only. Legacy gauge reward/admin action on a source-backed instance ABI; caller permissions and target deployed gauge address must be verified before signing elsewhere. This server never signs, sends, or simulates a transaction.";
+  "Unsigned calldata only. Legacy gauge reward/admin action on a source-backed instance ABI. Caller permissions and target deployed gauge address must be verified before signing elsewhere. This server never signs, sends, or simulates a transaction.";
 
 export const deprecatedClRewardReceiverWarning =
   "Unsigned calldata only. Deprecated compatibility alias: the 4-arg Voter claimClGaugeRewards overload takes NFP manager addresses, not reward receivers. Prefer claimClGaugeRewardsWithNfpManagers.";
@@ -106,7 +106,7 @@ export function buildUnsignedTx({
     }
   }
   if (addressOverride && (fn.name === "createGauge" || fn.name === "createClGauge")) {
-    throw new Error(`${fn.name} targets a registered factory address; do not pass addressOverride for that action.`);
+    throw new Error(`${fn.name} targets a registered factory address. Do not pass addressOverride for that action.`);
   }
   const txValue = value === undefined ? 0n : parseBigIntLike(value, "value");
   const data = encodeFunctionData({
@@ -468,7 +468,7 @@ const deployedLegacyGaugeCall = (functionName: string): WorkflowActionMapping =>
   contract: "legacyGauge",
   functionName,
   requiresAddressOverride: true,
-  addressOverrideReason: "legacyGauge is an instance ABI; pass the deployed legacy gauge address you intend to call.",
+  addressOverrideReason: "legacyGauge is an instance ABI. Pass the deployed legacy gauge address you intend to call.",
   warning: legacyGaugeInstanceWarning
 });
 
@@ -484,7 +484,7 @@ const deployedLegacyGaugeAdminCall = (functionName: string): WorkflowActionMappi
   contract: "legacyGauge",
   functionName,
   requiresAddressOverride: true,
-  addressOverrideReason: "legacyGauge is an instance ABI; pass the deployed legacy gauge address you intend to call.",
+  addressOverrideReason: "legacyGauge is an instance ABI. Pass the deployed legacy gauge address you intend to call.",
   warning: legacyGaugeAdminWarning
 });
 
@@ -546,16 +546,16 @@ const deployedDlmmPoolCall = (functionName: string): WorkflowActionMapping => ({
   contract: "dlmmPoolImplementation",
   functionName,
   requiresAddressOverride: true,
-  addressOverrideReason: "dlmmPoolImplementation is an implementation ABI; pass the deployed DLMM pool address, for example the WAVAX/USDC binStep 5 pool.",
-  warning: "Unsigned calldata only. dlmmPoolImplementation is an implementation ABI; addressOverride must be the deployed DLMM pool address. DLMM positions are ERC1155-like bin IDs and use approveForAll."
+  addressOverrideReason: "dlmmPoolImplementation is an implementation ABI. Pass the deployed DLMM pool address, for example the WAVAX/USDC binStep 5 pool.",
+  warning: "Unsigned calldata only. dlmmPoolImplementation is an implementation ABI. addressOverride must be the deployed DLMM pool address. DLMM positions are ERC1155-like bin IDs and use approveForAll."
 });
 
 const deployedDlmmRewarderCall = (functionName: string): WorkflowActionMapping => ({
   contract: "dlmmRewarderImplementation",
   functionName,
   requiresAddressOverride: true,
-  addressOverrideReason: "dlmmRewarderImplementation is an implementation ABI; pass the deployed DLMM rewarder address.",
-  warning: "Unsigned calldata only. dlmmRewarderImplementation is an implementation ABI; addressOverride must be the deployed rewarder address."
+  addressOverrideReason: "dlmmRewarderImplementation is an implementation ABI. Pass the deployed DLMM rewarder address.",
+  warning: "Unsigned calldata only. dlmmRewarderImplementation is an implementation ABI. addressOverride must be the deployed rewarder address."
 });
 
 export const dlmmActionMap = {

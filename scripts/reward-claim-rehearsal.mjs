@@ -219,7 +219,7 @@ async function impersonatedSend(from, tx) {
     return {
       hash,
       receipt: null,
-      receiptWarning: "Receipt polling is skipped by default because free Avalanche fork RPCs can rate-limit local transaction receipt lookups; positive token deltas are used as execution evidence."
+      receiptWarning: "Receipt polling is skipped by default because free Avalanche fork RPCs can rate-limit local transaction receipt lookups. Positive token deltas are used as execution evidence."
     };
   } finally {
     await publicClient.request({ method: "anvil_stopImpersonatingAccount", params: [from] });
@@ -382,7 +382,7 @@ const p33Blocked = {
   domain: "p33",
   ok: true,
   status: "blocked",
-  reason: "No current positive p33 FeeDistributor earned rows were found; p33 incentive payout evidence remains historical userClaimed rows plus no-payout operator static-call validation.",
+  reason: "No current positive p33 FeeDistributor earned rows were found. p33 incentive payout evidence remains historical userClaimed rows plus no-payout operator static-call validation.",
   currentEarnedPositive: p33Summary.currentEarnedPositive ?? 0,
   historicalClaimedPositive: p33Summary.historicalClaimedPositive ?? 0,
   checkedCurrentRows: p33Summary.checkedCurrentRows ?? 0,

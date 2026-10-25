@@ -33,7 +33,7 @@ const dlmmPoolCreationErrorEvidence = {
   selector: "0x09f85fce",
   source: "Pharaoh DLMMFactory ABI custom-error selector and fork revert evidence",
   sourceUrl: contractRegistry.dlmmFactory.explorerUrl,
-  meaning: "DLMM/LB factory preset exists but is closed to non-owner callers; router createLBPair bubbles the factory error."
+  meaning: "DLMM/LB factory preset exists but is closed to non-owner callers. router createLBPair bubbles the factory error."
 };
 const knownErrorAbi = [
   ...contractAbis.dlmmFactory.filter((item) => item.type === "error")
@@ -101,6 +101,10 @@ async function sendBuiltTx(tx) {
     value: BigInt(tx.value ?? "0"),
     gas: 10_000_000n
   });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
+  if (receipt.status !== "success") {
+    throw new Error(`transaction ${hash} reverted with status ${receipt.status}`);
+  }
   await publicClient.request({ method: "evm_mine", params: [] }).catch(() => undefined);
   return hash;
 }
@@ -447,7 +451,7 @@ const report = {
   },
   ok: results.every((item) => item.ok),
   results,
-  note: "Fork-only pool creation rehearsal. No live transaction is broadcast. Successful mutable cases are isolated with evm_snapshot/evm_revert. DLMM createLBPair is recorded as protocol-config-blocked when no open preset is available for normal users; if an open absent PHAR/xPHAR binStep appears, the rehearsal attempts router and factory creation."
+  note: "Fork-only pool creation rehearsal. No live transaction is broadcast. Successful mutable cases are isolated with evm_snapshot/evm_revert. DLMM createLBPair is recorded as protocol-config-blocked when no open preset is available for normal users. If an open absent PHAR/xPHAR binStep appears, the rehearsal attempts router and factory creation."
 };
 
 console.log(stringify(report));

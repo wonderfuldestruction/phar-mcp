@@ -12,7 +12,27 @@ const client = createPublicClient({ chain: avalanche, transport: http(rpcUrl) })
 
 const AUTO_VAULT = contractRegistry.autoVault.address;
 const USDC = contractRegistry.usdcNative.address;
-const appBundleSourceUrl = "https://www.phar.gg/_next/static/chunks/app/autovault/page-c803499e24028e78.js";
+const appBundlePageUrl = "https://www.phar.gg/autovault";
+const appBundleSourceUrlFallback = "https://www.phar.gg/_next/static/chunks/app/autovault/page-c803499e24028e78.js";
+const appBundleChunkPathPattern = /_next\/static\/chunks\/app\/autovault\/page-[a-f0-9]{16}\.js/;
+
+async function discoverAppBundleUrl() {
+  const retrievedAt = new Date().toISOString();
+  try {
+    const response = await fetch(appBundlePageUrl, { headers: { "user-agent": "phar-mcp-validation/1.0" } });
+    if (!response.ok) {
+      return { url: appBundleSourceUrlFallback, discovery: { ok: false, retrievedAt, httpStatus: response.status, reason: "autovault page fetch failed, using the pinned bundle URL", fallbackUrl: appBundleSourceUrlFallback } };
+    }
+    const html = await response.text();
+    const match = html.match(appBundleChunkPathPattern);
+    if (!match) {
+      return { url: appBundleSourceUrlFallback, discovery: { ok: false, retrievedAt, httpStatus: response.status, reason: "autovault page carries no bundle chunk reference, using the pinned bundle URL", fallbackUrl: appBundleSourceUrlFallback } };
+    }
+    return { url: `https://www.phar.gg/${match[0]}`, discovery: { ok: true, retrievedAt, httpStatus: response.status, pageUrl: appBundlePageUrl, discoveredPath: `/${match[0]}` } };
+  } catch (error) {
+    return { url: appBundleSourceUrlFallback, discovery: { ok: false, retrievedAt, reason: "autovault page fetch raised an error, using the pinned bundle URL", error: shortError(error), fallbackUrl: appBundleSourceUrlFallback } };
+  }
+}
 const appBundleFunctionSignatures = [
   "ACCESS_HUB()",
   "OPERATOR()",
@@ -505,9 +525,12 @@ const errorSelectorCoverage = {
   selectorsPresent: errors.filter((item) => item.implementationBytecode.present).length,
   selectorsMissing: errors.filter((item) => !item.implementationBytecode.present).length
 };
+const appBundleDiscovery = await discoverAppBundleUrl();
+const appBundleSourceUrl = appBundleDiscovery.url;
 const appBundleSource = await fetchTextEvidence(appBundleSourceUrl);
 const appBundleDelta = {
   sourceUrl: appBundleSourceUrl,
+  discovery: appBundleDiscovery.discovery,
   retrievedAt: appBundleSource.retrievedAt,
   contentSha256: appBundleSource.contentSha256 ?? null,
   sourceFetch: appBundleSource,
@@ -535,8 +558,9 @@ const sourceArtifactEvidence = {
     kind: "pharaoh_nextjs_autovault_app_bundle",
     repository: null,
     commit: null,
-    path: "app/autovault/page-c803499e24028e78.js",
+    path: new URL(appBundleSourceUrl).pathname,
     sourceUrl: appBundleSourceUrl,
+    discovery: appBundleDiscovery.discovery,
     fetchHost: new URL(appBundleSourceUrl).host,
     retrievedAt: appBundleSource.retrievedAt,
     ok: appBundleSource.ok === true,
@@ -585,7 +609,7 @@ const sourceArtifactEvidence = {
     localFunctionNameCoverage: localFunctionNames.length === 0 ? 0 : commonFunctionNames.length / localFunctionNames.length,
     localFunctionSignatureCoverage: localFunctionSignatures.length === 0 ? 0 : commonFunctionSignatures.length / localFunctionSignatures.length,
     localErrorNameCoverage: null,
-    comparisonScope: "AutoVault source artifact is the Pharaoh app bundle ABI/signature surface plus bundle content hash; selector bytecode checks remain the authoritative runtime evidence."
+    comparisonScope: "AutoVault source artifact is the Pharaoh app bundle ABI/signature surface plus bundle content hash. selector bytecode checks remain the authoritative runtime evidence."
   }
 };
 const [proxyExplorer, implementationExplorer, proxyRemoteAbi, implementationRemoteAbi] = await Promise.all([
@@ -664,7 +688,7 @@ const report = {
     appBundleDelta
   },
   sourceArtifactEvidence,
-  reason: "AutoVault proxy and EIP-1967 implementation are both unverified through public Snowtrace/Routescan ABI endpoints; local ABI covers all app-bundle functions whose selectors are present in runtime bytecode plus one live selector-backed helper, and representative reads pass. The app bundle lists initialize(address,address,address,address,address), but that selector is absent from runtime bytecode and is intentionally not exposed.",
+  reason: "AutoVault proxy and EIP-1967 implementation are both unverified through public Snowtrace/Routescan ABI endpoints. Local ABI covers all app-bundle functions whose selectors are present in runtime bytecode plus one live selector-backed helper, and representative reads pass. The app bundle lists initialize(address,address,address,address,address), but that selector is absent from runtime bytecode and is intentionally not exposed.",
   proxy: {
     codeBytes: proxyCode ? (proxyCode.length - 2) / 2 : 0,
     codeSha256: bytecodeSha256(proxyCode),

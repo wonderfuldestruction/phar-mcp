@@ -319,7 +319,7 @@ export async function tokenRead(
       chainId: CHAIN_ID,
       account,
       nativeBalance,
-      warning: "No tokenAddress supplied; returned native AVAX balance only."
+      warning: "No tokenAddress supplied. Returned native AVAX balance only."
     };
   }
 
@@ -411,7 +411,7 @@ export async function simulateTx(
       data,
       simulation,
       gasEstimate,
-      warning: "Readonly eth_call/simulateContract only. This server did not sign or broadcast a transaction; successful simulation does not guarantee future inclusion or MEV/slippage safety."
+      warning: "Readonly eth_call/simulateContract only. This server did not sign or broadcast a transaction. Successful simulation does not guarantee future inclusion or MEV/slippage safety."
     };
   }
 
@@ -436,7 +436,7 @@ export async function simulateTx(
     value,
     call,
     gasEstimate,
-    warning: "Readonly eth_call only. This server did not sign or broadcast a transaction; raw call output is not ABI-decoded."
+    warning: "Readonly eth_call only. This server did not sign or broadcast a transaction. Raw call output is not ABI-decoded."
   };
 }
 
@@ -548,7 +548,7 @@ export async function xpharRead(
         buildCallsSuppressedReason: canSubmit ? null : blockedBuildSuppressionReason("xPHAR convert", true)
       },
       simulation,
-      warning: "convertEmissionsToken(uint256) converts PHAR to xPHAR. This read only preflights balances/allowance and optional static simulation; use pharaoh_xphar_build_tx to build unsigned calldata."
+      warning: "convertEmissionsToken(uint256) converts PHAR to xPHAR. This read only preflights balances/allowance and optional static simulation. Use pharaoh_xphar_build_tx to build unsigned calldata."
     };
   }
 
@@ -627,7 +627,7 @@ export async function xpharRead(
       buildCallsSuppressedReason: canSubmit ? null : blockedBuildSuppressionReason("xPHAR exit")
     },
     simulation,
-    warning: "exit(uint256) is a live write that burns/spends caller xPHAR and returns PHAR minus the current slashing penalty. This read only quotes/static-simulates; use pharaoh_xphar_build_tx to build unsigned calldata."
+    warning: "exit(uint256) is a live write that burns/spends caller xPHAR and returns PHAR minus the current slashing penalty. This read only quotes/static-simulates. Use pharaoh_xphar_build_tx to build unsigned calldata."
   };
 }
 
@@ -757,7 +757,7 @@ export async function p33Read(
         buildCallsStatus: canSubmit ? "actionable" : "blocked_canSubmit_false",
         buildCallsSuppressedReason: canSubmit
           ? null
-          : "p33 action and approval calldata are suppressed while quote.canSubmit=false; use blockers, approvalRequired, and approvalShortfall to identify required state changes."
+          : "p33 action and approval calldata are suppressed while quote.canSubmit=false. Use blockers, approvalRequired, and approvalShortfall to identify required state changes."
       },
       simulation,
       warning: "p33 deposit uses xPHAR as the asset. maxDeposit/maxMint can be nonzero while the current protocol period is locked, so isUnlocked and periodUnlockStatus are treated as authoritative."
@@ -772,7 +772,7 @@ export async function p33Read(
     ]);
     const assetsRequired = readResultBigInt(previewMint) ?? readResultBigInt(convertToAssets);
     const blockers = assetsRequired === undefined
-      ? ["previewMint and convertToAssets failed; cannot derive xPHAR assets required."]
+      ? ["previewMint and convertToAssets failed. Cannot derive xPHAR assets required."]
       : depositBlockers(assetsRequired);
     const simulation = input.simulate
       ? await tryRunContractFunction(publicClient, {
@@ -808,7 +808,7 @@ export async function p33Read(
         buildCallsStatus: canSubmit ? "actionable" : "blocked_canSubmit_false",
         buildCallsSuppressedReason: canSubmit
           ? null
-          : "p33 action and approval calldata are suppressed while quote.canSubmit=false; use blockers, approvalRequired, and approvalShortfall to identify required state changes."
+          : "p33 action and approval calldata are suppressed while quote.canSubmit=false. Use blockers, approvalRequired, and approvalShortfall to identify required state changes."
       },
       simulation,
       warning: "p33 mint uses xPHAR as the asset required by previewMint. isUnlocked and periodUnlockStatus are treated as authoritative before submission."
@@ -856,7 +856,7 @@ export async function p33Read(
         buildCallsStatus: canSubmit ? "actionable" : "blocked_canSubmit_false",
         buildCallsSuppressedReason: canSubmit
           ? null
-          : "p33 action calldata is suppressed while quote.canSubmit=false; use blockers to identify required state changes."
+          : "p33 action calldata is suppressed while quote.canSubmit=false. Use blockers to identify required state changes."
       },
       simulation,
       warning: "p33 withdraw burns p33 shares for xPHAR assets. This read quotes previewWithdraw/maxWithdraw and optional static simulation only."
@@ -904,7 +904,7 @@ export async function p33Read(
       buildCallsStatus: canSubmit ? "actionable" : "blocked_canSubmit_false",
       buildCallsSuppressedReason: canSubmit
         ? null
-        : "p33 action calldata is suppressed while quote.canSubmit=false; use blockers to identify required state changes."
+        : "p33 action calldata is suppressed while quote.canSubmit=false. Use blockers to identify required state changes."
     },
     simulation,
     warning: "p33 redeem burns p33 shares for xPHAR assets. This read quotes previewRedeem/maxRedeem and optional static simulation only."
@@ -1045,7 +1045,7 @@ export async function protocolGatesRead(
       ...(!p33HasProbeBalance ? ["wallet xPHAR balance is below probe deposit amount"] : []),
       ...(!p33HasProbeAllowance ? ["wallet xPHAR allowance to p33 is below probe deposit amount"] : [])
     ]
-    : ["account was not supplied; wallet balance and approval readiness were not checked"];
+    : ["account was not supplied. Wallet balance and approval readiness were not checked"];
   const p33CurrentBlockers = p33ReadError || !p33ProtocolOpen
     ? p33ProtocolBlockers
     : p33WalletBlockers;
@@ -1062,13 +1062,13 @@ export async function protocolGatesRead(
             ? "actionable_after_approval"
             : "actionable";
   const p33BuildHintsSuppressedReason = p33BuildHintsStatus === "blocked_protocol_locked"
-    ? "p33 protocol is locked; approval/deposit builder hints are suppressed until isUnlocked() and periodUnlockStatus(getPeriod()) are true."
+    ? "p33 protocol is locked. Approval/deposit builder hints are suppressed until isUnlocked() and periodUnlockStatus(getPeriod()) are true."
     : p33BuildHintsStatus === "blocked_wallet_insufficient_balance"
-      ? "wallet xPHAR balance is below the probe amount; deposit builder hints are suppressed until the wallet can fund the probe."
+      ? "wallet xPHAR balance is below the probe amount. Deposit builder hints are suppressed until the wallet can fund the probe."
       : p33BuildHintsStatus === "account_not_checked"
-        ? "account was not supplied; wallet-specific approval/deposit builder hints are suppressed."
+        ? "account was not supplied. Wallet-specific approval/deposit builder hints are suppressed."
         : p33BuildHintsStatus === "read_error"
-          ? "one or more p33 gate reads failed; builder hints are suppressed until the gate can be read."
+          ? "one or more p33 gate reads failed. Builder hints are suppressed until the gate can be read."
           : null;
   const p33BuildHints = p33ProtocolOpen && account && p33HasProbeBalance
     ? {
@@ -1742,7 +1742,7 @@ export async function autoVaultRead(
       ? asAddress(input.outputToken, "outputToken")
       : outputTokenAddresses[0];
     if (!selectedOutputToken) {
-      throw new Error("AutoVault output token could not be selected; pass outputToken explicitly.");
+      throw new Error("AutoVault output token could not be selected. Pass outputToken explicitly.");
     }
     const xpharBalance = readResultBigInt(accountState.xpharBalance);
     const allowance = readResultBigInt(accountState.xpharAllowanceToAutoVault);
@@ -1956,10 +1956,10 @@ async function clV3QuotePreflight(
     ...(poolRead.ok ? [] : [{ code: "pool_read_failed", severity: "error", message: "RamsesV3Factory.getPool read failed for tokenIn/tokenOut/tickSpacing." }]),
     ...(poolRead.ok && !poolExists ? [{ code: "pool_not_found", severity: "error", message: "RamsesV3Factory.getPool returned the zero address for tokenIn/tokenOut/tickSpacing." }] : []),
     ...(isPairV3.ok && isPairV3.result === false ? [{ code: "pool_not_registered", severity: "error", message: "Factory getPool returned an address that is not registered as a V3 pair." }] : []),
-    ...(poolExists && !slot0.ok ? [{ code: "pool_read_failed", severity: "error", message: "Pool slot0 read failed; quote was not attempted because initialized price state could not be inspected." }] : []),
-    ...(poolExists && sqrtPriceX96 === 0n ? [{ code: "pool_uninitialized", severity: "error", message: "Pool slot0 sqrtPriceX96 is zero; the pool is not initialized for quoting." }] : []),
-    ...(poolExists && !liquidity.ok ? [{ code: "pool_read_failed", severity: "error", message: "Pool liquidity read failed; quote was not attempted because liquidity state could not be inspected." }] : []),
-    ...(poolExists && liquidityValue !== undefined && liquidityValue === 0n ? [{ code: "pool_no_liquidity", severity: "error", message: "Pool exists but current pool liquidity is zero; single-hop quote is expected to revert or return no route." }] : [])
+    ...(poolExists && !slot0.ok ? [{ code: "pool_read_failed", severity: "error", message: "Pool slot0 read failed. Quote was not attempted because initialized price state could not be inspected." }] : []),
+    ...(poolExists && sqrtPriceX96 === 0n ? [{ code: "pool_uninitialized", severity: "error", message: "Pool slot0 sqrtPriceX96 is zero. The pool is not initialized for quoting." }] : []),
+    ...(poolExists && !liquidity.ok ? [{ code: "pool_read_failed", severity: "error", message: "Pool liquidity read failed. Quote was not attempted because liquidity state could not be inspected." }] : []),
+    ...(poolExists && liquidityValue !== undefined && liquidityValue === 0n ? [{ code: "pool_no_liquidity", severity: "error", message: "Pool exists but current pool liquidity is zero. Single-hop quote is expected to revert or return no route." }] : [])
   ];
 
   return {
@@ -2304,7 +2304,7 @@ export async function poolDiscover(
       ? input.tickSpacings.map((tickSpacing, index) => parseBigIntLike(tickSpacing, `tickSpacings[${index}]`))
       : readResultBigInts(voterTickSpacings));
     if (tickSpacings.length === 0) {
-      warnings.push("No CL tick spacings were returned by Voter.tickSpacingsForPair; pass tickSpacings to inspect unregistered or ungauged CL pools.");
+      warnings.push("No CL tick spacings were returned by Voter.tickSpacingsForPair. Pass tickSpacings to inspect unregistered or ungauged CL pools.");
     }
 
     out.cl = await Promise.all(tickSpacings.map(async (tickSpacing) => {
@@ -2714,7 +2714,7 @@ function suppressNestedBuildCallIfBlocked<T>(entry: T, canBuild: boolean, label:
     ...record,
     buildCall: null,
     buildCallStatus: "blocked_canBuild_false",
-    buildCallSuppressedReason: `${label} buildCall is suppressed while the parent plan canBuild=false; resolve blockers and rerun the planner.`
+    buildCallSuppressedReason: `${label} buildCall is suppressed while the parent plan canBuild=false. Resolve blockers and rerun the planner.`
   } as T;
 }
 
@@ -2909,7 +2909,7 @@ export async function swapPlan(
     ? parseBigIntLike(input.deadline, "deadline")
     : BigInt(Math.floor(Date.now() / 1000) + 1800);
   const warnings = [
-    "Readonly swap planner only. It quotes current state and returns approval/build hints; it never signs or broadcasts. Re-quote immediately before signing because routes, reserves, active bins, and slippage can change."
+    "Readonly swap planner only. It quotes current state and returns approval/build hints. It never signs or broadcasts. Re-quote immediately before signing because routes, reserves, active bins, and slippage can change."
   ];
 
   if (!recipient) {
@@ -2919,7 +2919,7 @@ export async function swapPlan(
     throw new Error("tokenIn and tokenOut resolve to the same token.");
   }
   if (protocol === "cl" && (tokenIn.isNative || tokenOut.isNative)) {
-    warnings.push("CL native AVAX endpoints are planned through the verified SwapRouter payable WETH9 payment path; native-output and exact-output native-input plans use SwapRouter.multicall with unwrapWETH9/refundETH.");
+    warnings.push("CL native AVAX endpoints are planned through the verified SwapRouter payable WETH9 payment path. Native-output and exact-output native-input plans use SwapRouter.multicall with unwrapWETH9/refundETH.");
   }
 
   if (protocol === "legacy") {
@@ -3098,7 +3098,7 @@ export async function swapPlan(
     const quoteOk = Boolean((quote as { ok?: boolean }).ok);
     const blockers = [
       ...routePreflightBlockers,
-      ...(quoteOk ? [] : ["CL quote failed; inspect quote.preflight and quote.quote.error"]),
+      ...(quoteOk ? [] : ["CL quote failed. Inspect quote.preflight and quote.quote.error"]),
       ...(side === "exactIn" && amountOutMin === undefined ? ["could not derive amountOutMinimum; pass amountOutMin explicitly"] : []),
       ...(side === "exactOut" && amountInMax === undefined ? ["could not derive amountInMaximum; pass amountInMax explicitly"] : [])
     ];
@@ -3337,7 +3337,7 @@ export async function swapPlan(
       ...(hop.pair !== ZERO_ADDRESS ? [] : [`hops[${hop.index}] DLMM pair not found for token pair/binStep`]),
       ...(hop.swapForY !== undefined ? [] : [`hops[${hop.index}] token direction does not match DLMM pool tokenX/tokenY`])
     ]),
-    ...(quoteOk ? [] : ["DLMM route quote failed; inspect quote.steps for the failing hop"]),
+    ...(quoteOk ? [] : ["DLMM route quote failed. Inspect quote.steps for the failing hop"]),
     ...(side === "exactIn" && amountOutMin === undefined ? ["could not derive amountOutMin; pass amountOutMin explicitly"] : []),
     ...(side === "exactOut" && amountInMax === undefined ? ["could not derive amountInMax; pass amountInMax explicitly"] : [])
   ];
@@ -3761,7 +3761,7 @@ export async function swapRoutesFind(
         blockTag: input.blockTag
       })));
       for (const [hopIndex, discovery] of hopDiscoveries.entries()) {
-        if (discovery.capped) warnings.push(`${protocol} route ${swapRoutePathKey(path)} hop ${hopIndex} had ${discovery.discovered} variants; using first ${maxVariantsPerHop}.`);
+        if (discovery.capped) warnings.push(`${protocol} route ${swapRoutePathKey(path)} hop ${hopIndex} had ${discovery.discovered} variants. Using first ${maxVariantsPerHop}.`);
       }
       const missingHops = hopDiscoveries
         .map((discovery, hopIndex) => ({ hopIndex, discovered: discovery.discovered }))
@@ -3783,7 +3783,7 @@ export async function swapRoutesFind(
       const { combinations, capped: combinationsCapped } = combineHopOptions(hopDiscoveries.map((discovery) => discovery.options), remainingAttempts);
       if (combinationsCapped) {
         capped = true;
-        warnings.push(`${protocol} route ${swapRoutePathKey(path)} exceeded maxPlanAttempts; remaining combinations were skipped.`);
+        warnings.push(`${protocol} route ${swapRoutePathKey(path)} exceeded maxPlanAttempts. Remaining combinations were skipped.`);
       }
 
       for (const options of combinations) {
@@ -3871,7 +3871,7 @@ export async function swapRoutesFind(
           blockTag: input.blockTag
         })));
         for (const [hopIndex, discovery] of hopDiscoveries.entries()) {
-          if (discovery.capped) warnings.push(`${routeProtocolLabel} route ${swapRoutePathKey(path)} hop ${hopIndex} had ${discovery.discovered} variants; using first ${maxVariantsPerHop}.`);
+          if (discovery.capped) warnings.push(`${routeProtocolLabel} route ${swapRoutePathKey(path)} hop ${hopIndex} had ${discovery.discovered} variants. Using first ${maxVariantsPerHop}.`);
         }
         const missingHops = hopDiscoveries
           .map((discovery, hopIndex) => ({ hopIndex, protocol: sequence[hopIndex], discovered: discovery.discovered }))
@@ -3894,7 +3894,7 @@ export async function swapRoutesFind(
         const { combinations, capped: combinationsCapped } = combineHopOptions(hopDiscoveries.map((discovery) => discovery.options), remainingAttempts);
         if (combinationsCapped) {
           capped = true;
-          warnings.push(`${routeProtocolLabel} route ${swapRoutePathKey(path)} exceeded maxPlanAttempts; remaining combinations were skipped.`);
+          warnings.push(`${routeProtocolLabel} route ${swapRoutePathKey(path)} exceeded maxPlanAttempts. Remaining combinations were skipped.`);
         }
 
         for (const options of combinations) {
@@ -3968,7 +3968,7 @@ export async function swapRoutesFind(
     }
   }
 
-  if (capped) warnings.push("Candidate planning was capped; raise maxPlanAttempts or reduce protocols/intermediateTokens for a wider search.");
+  if (capped) warnings.push("Candidate planning was capped. Raise maxPlanAttempts or reduce protocols/intermediateTokens for a wider search.");
   routes.sort((left, right) => {
     const leftAmount = left.rankAmount as bigint;
     const rightAmount = right.rankAmount as bigint;
@@ -4205,7 +4205,7 @@ function normalizeMixedRouteHops(input: {
   }
   const protocolSet = new Set(hops.map((hop) => hop.protocol));
   if (!protocolSet.has("legacy") || !protocolSet.has("cl")) {
-    throw new Error("pharaoh_mixed_route_swap_plan requires at least one legacy hop and one CL hop; use pharaoh_swap_plan for same-protocol routes.");
+    throw new Error("pharaoh_mixed_route_swap_plan requires at least one legacy hop and one CL hop. Use pharaoh_swap_plan for same-protocol routes.");
   }
 
   return { boundaryIn, boundaryOut, hops, segments: mixedRouteSegments(hops) };
@@ -4393,7 +4393,7 @@ export async function mixedRouteSwapPlan(
     blockTag?: BlockTag;
   }
 ) {
-  if (input.side && input.side !== "exactIn") throw new Error("pharaoh_mixed_route_swap_plan currently supports exactIn only; MixedRouteQuoterV1 does not support exactOutput.");
+  if (input.side && input.side !== "exactIn") throw new Error("pharaoh_mixed_route_swap_plan currently supports exactIn only. MixedRouteQuoterV1 does not support exactOutput.");
   const account = input.account ? asAddress(input.account, "account") : undefined;
   const recipient = input.recipient ? asAddress(input.recipient, "recipient") : account;
   if (!recipient) throw new Error("recipient or account is required for mixed route planning.");
@@ -4412,7 +4412,7 @@ export async function mixedRouteSwapPlan(
   const preflights = await Promise.all(normalized.hops.map((hop) => preflightMixedRouteHop(publicClient, hop, input.blockTag)));
   const preflightBlockers = preflights.flatMap((preflight) => preflight.blockers);
   const blockers = [
-    ...(nativeUnsupported ? ["native AVAX is only supported at mixed route endpoints; internal hops must use ERC20/WAVAX addresses."] : []),
+    ...(nativeUnsupported ? ["native AVAX is only supported at mixed route endpoints. Internal hops must use ERC20/WAVAX addresses."] : []),
     ...preflightBlockers
   ];
   const quotePath = encodeMixedQuotePath(normalized.hops);
@@ -4432,7 +4432,7 @@ export async function mixedRouteSwapPlan(
   const amountOutMin = input.amountOutMin !== undefined
     ? parseBigIntLike(input.amountOutMin, "amountOutMin")
     : amountOut === undefined ? undefined : applySlippageDown(amountOut, slippageBps);
-  if (quote && !quoteOk) blockers.push("mixed route quote failed; inspect quote.quote.error");
+  if (quote && !quoteOk) blockers.push("mixed route quote failed. Inspect quote.quote.error");
   if (amountOutMin === undefined) blockers.push("could not derive amountOutMin; pass amountOutMin explicitly");
 
   const universal = amountOutMin !== undefined && blockers.length === 0
@@ -4496,7 +4496,7 @@ export async function mixedRouteSwapPlan(
     warnings: [
       "Readonly mixed route planner only. It quotes current state, encodes UniversalRouter command inputs, and never signs or broadcasts.",
       "Exact-output mixed routes remain intentionally blocked in this version because MixedRouteQuoterV1 only exposes exact-input quoting.",
-      "Native AVAX route endpoints are wrapped/unwrapped through UniversalRouter WRAP_ETH and UNWRAP_WETH commands; internal route hops use WAVAX.",
+      "Native AVAX route endpoints are wrapped/unwrapped through UniversalRouter WRAP_ETH and UNWRAP_WETH commands. Internal route hops use WAVAX.",
       "UniversalRouter command bytes and V2/V3 input schemas are source-backed from the verified Pharaoh UniversalRouter deployment."
     ],
     sourceEvidence: {
@@ -4772,9 +4772,9 @@ async function clLiquidityPlan(
       }
       : null;
     const blockers = [
-      ...(token0.isNative || token1.isNative ? ["CL mint requires ERC20 token addresses; use WAVAX rather than native AVAX."] : []),
+      ...(token0.isNative || token1.isNative ? ["CL mint requires ERC20 token addresses. Use WAVAX rather than native AVAX."] : []),
       ...(tickLower < tickUpper ? [] : ["tickLower must be below tickUpper"]),
-      ...(preflight.poolExists ? [] : ["CL pool does not exist; create/initialize it before minting"]),
+      ...(preflight.poolExists ? [] : ["CL pool does not exist. Create/initialize it before minting"]),
       ...preflight.blockers.filter((blocker) => blocker.code !== "pool_no_liquidity").map((blocker) => blocker.message)
     ];
     const canBuild = blockers.length === 0;
@@ -4914,7 +4914,7 @@ async function clLiquidityPlan(
   const args = [tokenId];
   const blockers = [
     ...(position.ok ? [] : [`CL position read failed: ${compactError(String(position.error))}`]),
-    ...(currentLiquidity === undefined || currentLiquidity === 0n ? [] : ["position still has nonzero liquidity; decrease and collect before burn"])
+    ...(currentLiquidity === undefined || currentLiquidity === 0n ? [] : ["position still has nonzero liquidity. Decrease and collect before burn"])
   ];
 
   return {
@@ -5327,7 +5327,7 @@ export async function rewardsRead(
   })();
 
   if (!mapped.args) {
-    throw new Error(`No argument mapping for ${input.domain}.${input.action}; pass raw args.`);
+    throw new Error(`No argument mapping for ${input.domain}.${input.action}. Pass raw args.`);
   }
 
   return runContractFunction(publicClient, {
@@ -5619,7 +5619,7 @@ export async function walletPositionsRead(
         balances,
         nonzeroBalances,
         isApprovedForAll: await tryRead(publicClient, pair, contractAbis.dlmmPool as Abi, "isApprovedForAll", [account, operator], input.blockTag),
-        warning: ids.length === 0 ? "No DLMM ids were supplied or scanned; pass ids or scanRewardedRange for bin balances." : undefined
+        warning: ids.length === 0 ? "No DLMM ids were supplied or scanned. Pass ids or scanRewardedRange for bin balances." : undefined
       };
     }))
     : undefined;
@@ -5657,7 +5657,7 @@ export async function walletPositionsRead(
     tokens,
     spenders: includeAllowances ? spenderInputs : undefined,
     protocol,
-    warning: "Wallet inventory is readonly and bounded. CL NFT and DLMM bin discovery can be truncated or incomplete; pass explicit token ids/bin ids for exhaustive checks."
+    warning: "Wallet inventory is readonly and bounded. CL NFT and DLMM bin discovery can be truncated or incomplete. Pass explicit token ids/bin ids for exhaustive checks."
   };
 }
 
@@ -5678,7 +5678,7 @@ async function legacyGaugeClaimability(
   })));
   const claimableTokens = earned.filter((item) => hasPositiveRead(item.amount)).map((item) => item.token);
   const warnings = [
-    ...(hasPositiveRead(stakedBalance) ? [] : ["no legacy gauge stake for account; positive earned rewards may still be claimable after unstaking"])
+    ...(hasPositiveRead(stakedBalance) ? [] : ["no legacy gauge stake for account. Positive earned rewards may still be claimable after unstaking"])
   ];
   const blockers = claimableTokens.length > 0 ? [] : ["no positive legacy gauge earned token amounts"];
   const claimable = claimableTokens.length > 0 && blockers.length === 0;
@@ -5721,7 +5721,7 @@ async function feeDistributorClaimability(
   })));
   const claimableTokens = earned.filter((item) => hasPositiveRead(item.amount)).map((item) => item.token);
   const warnings = [
-    ...(hasPositiveRead(balanceOf) ? [] : ["no current fee distributor voting balance for account; historical earned rewards may still be claimable"])
+    ...(hasPositiveRead(balanceOf) ? [] : ["no current fee distributor voting balance for account. Historical earned rewards may still be claimable"])
   ];
   const blockers = claimableTokens.length > 0 ? [] : ["no positive fee distributor earned token amounts"];
   const claimable = claimableTokens.length > 0 && blockers.length === 0;
@@ -5879,7 +5879,7 @@ async function p33IncentiveClaimability(
     : undefined;
   const blockers = [
     ...(operatorClaimable ? [] : ["no current p33 FeeDistributor earned rewards for checked voted pools"]),
-    ...(callerIsOperator === true ? [] : ["p33 incentive claims are operator-only; caller is not p33 operator or no caller was supplied"]),
+    ...(callerIsOperator === true ? [] : ["p33 incentive claims are operator-only. Caller is not p33 operator or no caller was supplied"]),
     ...(simulation && !simulation.ok ? [`operator static call failed: ${compactError(String(simulation.error))}`] : [])
   ];
   const claimable = blockers.length === 0;
@@ -5906,7 +5906,7 @@ async function p33IncentiveClaimability(
     operatorClaimable,
     operatorSimulationMode: simulation ? "claimableRewards" : null,
     operatorSimulation: simulation,
-    caveat: "p33 claimIncentives is an operator/protocol automation path. The planner only simulates positive earned FeeDistributor rows; no-payout all-token static calls are intentionally skipped so zero current earned state is reported as a state gate, not a revert.",
+    caveat: "p33 claimIncentives is an operator/protocol automation path. The planner only simulates positive earned FeeDistributor rows. No-payout all-token static calls are intentionally skipped so zero current earned state is reported as a state gate, not a revert.",
     ...claimDomainStatus(claimable, blockers),
     buildCall: claimable
       ? {
@@ -6037,7 +6037,7 @@ async function autoVaultIncentiveClaimability(
     : undefined;
   const blockers = [
     ...(operatorClaimable ? [] : ["no current AutoVault FeeDistributor earned rewards for checked voted pools"]),
-    ...(callerIsOperator === true ? [] : ["AutoVault incentive claims are operator-only; caller is not AutoVault OPERATOR or no caller was supplied"]),
+    ...(callerIsOperator === true ? [] : ["AutoVault incentive claims are operator-only. Caller is not AutoVault OPERATOR or no caller was supplied"]),
     ...(simulation && !simulation.ok ? [`operator static call failed: ${compactError(String(simulation.error))}`] : [])
   ];
   const claimable = operatorClaimable && callerIsOperator === true && simulation?.ok !== false;
@@ -6057,7 +6057,7 @@ async function autoVaultIncentiveClaimability(
     operatorClaimable,
     operatorSimulationMode: simulation ? "claimableRewards" : null,
     operatorSimulation: simulation,
-    caveat: "AutoVault claimIncentives is an operator/protocol automation path. The planner only simulates positive earned FeeDistributor rows; no-payout all-token static calls are intentionally skipped because current source-backed evidence shows they can revert.",
+    caveat: "AutoVault claimIncentives is an operator/protocol automation path. The planner only simulates positive earned FeeDistributor rows. No-payout all-token static calls are intentionally skipped because current source-backed evidence shows they can revert.",
     ...claimDomainStatus(claimable, blockers),
     buildCall: claimable
       ? {
@@ -6131,7 +6131,7 @@ async function clGaugeClaimability(
   const claimableTokenIds = tokenRewards.filter((item) => item.claimableTokens.length > 0).map((item) => item.tokenId);
   const claimableTokens = Array.from(new Set(tokenRewards.flatMap((item) => item.claimableTokens)));
   const warnings = [
-    ...(discovered?.truncated ? ["owned CL NFT discovery was truncated; pass tokenIds explicitly for full coverage"] : [])
+    ...(discovered?.truncated ? ["owned CL NFT discovery was truncated. Pass tokenIds explicitly for full coverage"] : [])
   ];
   const blockers = [
     ...(tokenIds.length > 0 ? [] : ["no CL position tokenIds supplied or owned by account"]),
@@ -6199,7 +6199,7 @@ async function dlmmRewarderClaimability(
     ? await tryRunContractFunction(publicClient, { contract: "dlmmRewarderImplementation", functionName: "getPendingRewards", args: [account, ids], addressOverride: rewarder, blockTag })
     : { ok: false, error: "No DLMM rewarder registered for pair." };
   const warnings = [
-    ...(rangeScanTruncated ? ["rewarded range scan was truncated; pass ids explicitly for full coverage"] : [])
+    ...(rangeScanTruncated ? ["rewarded range scan was truncated. Pass ids explicitly for full coverage"] : [])
   ];
   const blockers = [
     ...(rewarder !== ZERO_ADDRESS ? [] : ["no DLMM rewarder registered for pair"]),
@@ -6283,7 +6283,7 @@ export async function rewardClaimabilityRead(
     ]);
     const nativeClaimable = hasPositiveRead(earned) || hasPositiveRead(storedRewards);
     const nativeWarnings = [
-      ...(hasPositiveRead(balanceOf) ? [] : ["no AutoVault shares for account; stored rewards may still be claimable after withdrawal"])
+      ...(hasPositiveRead(balanceOf) ? [] : ["no AutoVault shares for account. Stored rewards may still be claimable after withdrawal"])
     ];
     const nativeBlockers = nativeClaimable ? [] : ["no AutoVault earned or stored rewards"];
     const incentives = await autoVaultIncentiveClaimability(publicClient, {
@@ -6316,7 +6316,7 @@ export async function rewardClaimabilityRead(
         buildCall: nativeClaimable ? { tool: "pharaoh_autovault_build_tx", arguments: { action: "claim", args: [] } } : null
       },
       incentives,
-      caveat: "AutoVault ABI is source_backed_abi_candidate; proxy and EIP-1967 implementation ABIs are not verified on public explorer endpoints, but the integrated user-facing selectors are present in implementation bytecode.",
+      caveat: "AutoVault ABI is source_backed_abi_candidate. Proxy and EIP-1967 implementation ABIs are not verified on public explorer endpoints, but the integrated user-facing selectors are present in implementation bytecode.",
       ...claimDomainStatus(claimable, domainBlockers),
       buildCall: nativeClaimable ? { tool: "pharaoh_autovault_build_tx", arguments: { action: "claim", args: [] } } : null
     };
@@ -6383,7 +6383,7 @@ export async function rewardClaimabilityRead(
     claimable,
     blockers: claimable ? [] : blockers,
     domains: out,
-    warning: "Readonly claimability plan only. It does not sign or broadcast. Bounded scans can miss positions or DLMM bin ids; pass explicit tokenIds/ids for full coverage."
+    warning: "Readonly claimability plan only. It does not sign or broadcast. Bounded scans can miss positions or DLMM bin ids. Pass explicit tokenIds/ids for full coverage."
   };
 }
 

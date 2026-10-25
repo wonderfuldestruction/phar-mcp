@@ -61,7 +61,7 @@ function entry(
     functionListStatus: metadata.functionListStatus ?? (abiKey ? "abi_functions_available" : "address_only_no_user_abi"),
     provenanceNote: metadata.provenanceNote ?? (abiKey
       ? "Local ABI surface is exposed through pharaoh_functions_list and transaction/read tools according to this entry's provenance status."
-      : "Official Pharaoh address retained for provenance and cross-links; no local user-facing ABI surface is exposed for this address.")
+      : "Official Pharaoh address retained for provenance and cross-links. No local user-facing ABI surface is exposed for this address.")
   };
 }
 
@@ -72,7 +72,7 @@ export const contractRegistry = {
   autoVault: entry("autoVault", "AutoVault", "Autovault", "0xFe99E92df71F53a26005d1bFbe54C941A3131Aa0", "source_backed_abi_candidate", "autoVault"),
   accessHub: entry("accessHub", "AccessHub", "Access Control", "0x3176f6E4Be2448C53EDD59C27651EDFaA74bf483", "source_backed_abi_candidate", "accessHub"),
   timelockController: entry("timelockController", "Pharaoh Timelock", "Access Control", "0x12d54ad6daf65d55b029df1b34b260c68fc0ddcf", "official_address_only", undefined, {
-    provenanceNote: "Official Pharaoh governance timelock address. It is retained for provenance and admin-flow inspection; no normal user-facing DEX ABI is exposed."
+    provenanceNote: "Official Pharaoh governance timelock address. It is retained for provenance and admin-flow inspection. No normal user-facing DEX ABI is exposed."
   }),
   pharaohTeamMultisig: entry("pharaohTeamMultisig", "Pharaoh Team Multisig", "Access Control", "0xd1b27ccAF2A4dDcA0Ac32181374C70282492d843", "official_address_only", undefined, {
     provenanceNote: "Official Pharaoh team multisig address. It is retained as an authority/provenance endpoint, not as a user-interaction contract."
@@ -107,26 +107,40 @@ export const contractRegistry = {
   clGaugeV3: entry("clGaugeV3", "GaugeV3 Implementation ABI", "Concentrated Liquidity", "0x031A975187111aFe6b9dc473cd317B00Ed8Cd262", "verified_abi_first_pass", "clGaugeV3"),
   feeCollector: entry("feeCollector", "FeeCollector", "Concentrated Liquidity", "0x1e1e2a861205767D69A51edf03cf5e3a278437bc", "verified_abi_first_pass", "feeCollector"),
   legacyPair: entry("legacyPair", "Legacy Pair Instance ABI", "Legacy", "0x1cca95F17Eb953cd8c3D91fe81C7e8e815ac8ADd", "verified_abi_first_pass", "legacyPair"),
-  legacyGauge: entry("legacyGauge", "Legacy Gauge Instance ABI", "Legacy", "0x44cf080397ceF7D9344A1f0f84052AC474a5B43e", "source_backed_abi_candidate", "legacyGauge"),
-  feeDistributor: entry("feeDistributor", "FeeDistributor Instance ABI", "Legacy", "0xc59B736e548D06e7b80C12703b2b8e8EcF73E45c", "source_backed_abi_candidate", "feeDistributor"),
-  feeRecipient: entry("feeRecipient", "FeeRecipient Instance ABI", "Legacy", "0x4b9c8302d2C77C348F64260eC4364cC0171d7164", "source_backed_abi_candidate", "feeRecipient"),
+  legacyGauge: entry("legacyGauge", "Legacy Gauge Instance ABI", "Legacy", "0x44cf080397ceF7D9344A1f0f84052AC474a5B43e", "verified_abi_first_pass", "legacyGauge", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local legacy gauge instance ABI across 23 functions. Every registered selector is present in the deployed runtime. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
+  feeDistributor: entry("feeDistributor", "FeeDistributor Instance ABI", "Legacy", "0xc59B736e548D06e7b80C12703b2b8e8EcF73E45c", "verified_abi_first_pass", "feeDistributor", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local FeeDistributor instance ABI across 23 functions. Every registered selector is present in the deployed runtime. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
+  feeRecipient: entry("feeRecipient", "FeeRecipient Instance ABI", "Legacy", "0x4b9c8302d2C77C348F64260eC4364cC0171d7164", "verified_abi_first_pass", "feeRecipient", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local FeeRecipient instance ABI across 6 functions. Every registered selector is present in the deployed runtime. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
   pairFactory: entry("pairFactory", "PairFactory", "Legacy", "0x85448bF2F589ab1F56225DF5167c63f57758f8c1", "source_backed_abi_candidate", "pairFactory"),
   router: entry("router", "Router", "Legacy", "0x9CEE04bDcE127DA7E448A333f006DEFb3d5e38cC", "verified_abi_first_pass", "router"),
   legacyGaugeFactory: entry("legacyGaugeFactory", "Legacy GaugeFactory", "Legacy", "0xd9A63c24F69F015ebe3FF61817645DC7CC5906B1", "verified_abi_first_pass", "legacyGaugeFactory"),
   feeDistributorFactory: entry("feeDistributorFactory", "FeeDistributorFactory", "Legacy", "0x5Af7Fad6E813fb4637e5cFacC7DdE6c5445125ac", "verified_abi_first_pass", "feeDistributorFactory"),
   feeRecipientFactory: entry("feeRecipientFactory", "FeeRecipientFactory", "Legacy", "0x227fABb4dB11CC082EF8cd083CfF5d034D4de16F", "verified_abi_first_pass", "feeRecipientFactory"),
-  dlmmRouter: entry("dlmmRouter", "DLMMRouter", "DLMM", "0xff2BEFC4ff86CB0f3e8D3d9D6200B7A05BF5D93d", "source_backed_abi_candidate", "dlmmRouter"),
-  dlmmFactory: entry("dlmmFactory", "DLMMFactory", "DLMM", "0xEb480050b016f6c6d45203D2346B68bDDDa23D4D", "source_backed_abi_candidate", "dlmmFactory"),
-  dlmmPoolImplementation: entry("dlmmPoolImplementation", "DLMMPool Implementation ABI", "DLMM", "0xF41253C1258a7a3C291e695158267B173C26d710", "source_backed_abi_candidate", "dlmmPool"),
+  dlmmRouter: entry("dlmmRouter", "DLMMRouter", "DLMM", "0xff2BEFC4ff86CB0f3e8D3d9D6200B7A05BF5D93d", "verified_abi_first_pass", "dlmmRouter", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local DLMMRouter ABI. Every registered selector is present in the deployed runtime. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
+  dlmmFactory: entry("dlmmFactory", "DLMMFactory", "DLMM", "0xEb480050b016f6c6d45203D2346B68bDDDa23D4D", "verified_abi_first_pass", "dlmmFactory", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local DLMMFactory ABI. Every registered selector is present in the deployed runtime. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
+  dlmmPoolImplementation: entry("dlmmPoolImplementation", "DLMMPool Implementation ABI", "DLMM", "0xF41253C1258a7a3C291e695158267B173C26d710", "verified_abi_first_pass", "dlmmPool", {
+    provenanceNote: "Snowtrace public ABI exact-matches the local DLMMPool ABI. The WAVAX/USDC binStep 5 clone delegates to this address. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
   dlmmRewarderFactory: entry("dlmmRewarderFactory", "DLMMRewarderFactory", "DLMM", "0xd28467eDe84cEde6B05070779E39Eaff4988548C", "verified_abi_first_pass", "dlmmRewarderFactory"),
-  dlmmRewarderImplementation: entry("dlmmRewarderImplementation", "DLMMRewarder Implementation ABI", "DLMM", "0xC997575204290FF7106aB8b2BCFa7e7dEA43D783", "source_backed_abi_candidate", "dlmmRewarder"),
+  dlmmRewarderImplementation: entry("dlmmRewarderImplementation", "DLMMRewarder Implementation ABI", "DLMM", "0x9b9d60557b639EDa795BCc28822fa6214C29CEb2", "verified_abi_first_pass", "dlmmRewarder", {
+    provenanceNote: "DLMMRewarderFactory implementation() returns this address on Avalanche mainnet. Snowtrace public ABI exact-matches the local DLMMRewarder ABI. The earlier address 0xC997575204290FF7106aB8b2BCFa7e7dEA43D783 is superseded. Promoted from source_backed_abi_candidate after the 2026-10-23 provenance run."
+  }),
   dlmmWavaxUsdc5Pool: entry("dlmmWavaxUsdc5Pool", "DLMM WAVAX/USDC BinStep 5 Pool", "DLMM", "0x8aC5707f8D4BDe1d771d34c7AfD81c3922b73379", "source_backed_abi_candidate", "dlmmPool"),
   wavax: entry("wavax", "WAVAX", "Token", "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", "verified_abi_first_pass", "wavaxToken", {
-    provenanceNote: "Official routing token address. Public Snowtrace/Routescan ABI exact-matches the local WAVAX ERC20 wrapping surface; normal MCP write tools still return unsigned calldata only."
+    provenanceNote: "Official routing token address. Public Snowtrace/Routescan ABI exact-matches the local WAVAX ERC20 wrapping surface. Normal MCP write tools still return unsigned calldata only."
   }),
   usdcNative: entry("usdcNative", "Avalanche USDC", "Token", "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", "official_address_only", "erc20Read", {
     functionListStatus: "generic_erc20_read",
-    provenanceNote: "Official token address retained for Pharaoh routing and examples. Public explorer ABI at this proxy address is admin-only, so only generic ERC20 read functions are exposed; approvals use pharaoh_encode_approval."
+    provenanceNote: "Official token address retained for Pharaoh routing and examples. Public explorer ABI at this proxy address is admin-only, so only generic ERC20 read functions are exposed. Approvals use pharaoh_encode_approval."
   })
 } as const satisfies Record<string, ContractRegistryEntry>;
 

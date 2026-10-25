@@ -143,7 +143,7 @@ try {
   const beforePeriod = BigInt(report.before.period);
   const nextPeriodStart = (beforePeriod + 1n) * 604800n;
   if (BigInt(report.before.blockTimestamp) < BigInt(report.before.unlockTime)) {
-    throw new Error("VoteModule global unlockTime is still in the future; live voting would lock xPHAR.");
+    throw new Error("VoteModule global unlockTime is still in the future. Live voting would lock xPHAR.");
   }
   if (nextPeriodStart - BigInt(report.before.blockTimestamp) < 3600n) {
     throw new Error("Too close to next epoch for a low-risk voting validation.");
@@ -152,7 +152,7 @@ try {
     report.steps.push({
       ok: true,
       label: "voting skipped",
-      result: `Wallet already has lastVoted=${report.before.lastVoted} for current period ${report.before.period}; repeat voting waits until the next period.`
+      result: `Wallet already has lastVoted=${report.before.lastVoted} for current period ${report.before.period}. Repeat voting waits until the next period.`
     });
     assertEmptyVotes(report.before.nextVotes, "pre-existing next-period votes");
     report.after = await snapshot("after-skip");

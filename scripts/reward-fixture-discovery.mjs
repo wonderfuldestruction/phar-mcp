@@ -614,7 +614,7 @@ async function assessClGauge(candidate, gauge) {
         amount: {
           ok: false,
           skipped: true,
-          reason: "historical transfer candidate no longer exists in RamsesV3PositionManager; GaugeV3.earned(address,uint256) would bubble InvalidTokenId(uint256)",
+          reason: "historical transfer candidate no longer exists in RamsesV3PositionManager. GaugeV3.earned(address,uint256) would bubble InvalidTokenId(uint256)",
           decodedErrorEvidence: clGaugeStaleNftErrorEvidence.find((item) => item.signature === "InvalidTokenId(uint256)")
         }
       });

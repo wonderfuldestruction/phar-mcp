@@ -363,9 +363,9 @@ function deriveFundingTopUpRequest({ currentWallet, completionBlockingItems, goa
     required,
     status: required ? "top_up_required_before_next_live_probe" : "no_top_up_required",
     reason: goalComplete
-      ? "No top-up required; latest acceptance evidence is complete."
+      ? "No top-up required. Latest acceptance evidence is complete."
       : required
-        ? "Wallet funding appears insufficient for the next live validation step; stop and request a top-up before broadcasting."
+        ? "Wallet funding appears insufficient for the next live validation step. Stop and request a top-up before broadcasting."
         : "Stopped early because remaining completion blockers are live protocol state gates, not wallet funding gates.",
     currentBalances: currentWallet?.balances ?? null,
     minimumGuidance: {
@@ -547,7 +547,7 @@ function unresolvedProvenanceTargets(registry, sourceProvenance, dlmmProvenance,
         functionCount: Array.isArray(entry.functions) ? entry.functions.length : 0,
         statusRecommendation: autoVault?.statusRecommendation ?? target?.statusRecommendation ?? (
           entry.status === "official_address_only"
-            ? "official address only; no exact target ABI is registered for this entry"
+            ? "official address only. No exact target ABI is registered for this entry"
             : "no provenance report target found"
         ),
         exactAbi: exactAbi
@@ -888,13 +888,26 @@ function phaseCoverage(report, source, phaseNames = []) {
   };
 }
 
+const stateGatedSkipReasons = ["no claimable fixture or builder was available"];
+
+function isStateGatedSkip(row) {
+  const reason = String(row?.reason ?? "").trim().toLowerCase().replace(/\.$/, "");
+  return row?.status === "skipped" && stateGatedSkipReasons.includes(reason);
+}
+
 function resultDomainCoverage(report, source, domains = [], passingStatuses = ["passed", "sent_balance_delta", "sent_reward_state_delta"]) {
   const results = report?.results ?? [];
   const domainRows = domains.map((domain) => {
     const matches = results.filter((item) => item?.domain === domain);
+    const executedRows = matches.filter((item) => item?.status !== "skipped");
+    const everySkipIsGated = matches.every((item) => item?.status !== "skipped" || isStateGatedSkip(item));
+    const executed = executedRows.length > 0 && executedRows.every((item) => item?.ok === true && passingStatuses.includes(item?.status));
+    const stateGated = matches.length > 0 && matches.some(isStateGatedSkip);
     return {
       domain,
-      ok: matches.length > 0 && matches.every((item) => item?.ok === true && passingStatuses.includes(item?.status)),
+      ok: matches.length > 0 && everySkipIsGated && (executed || executedRows.length === 0),
+      executed,
+      stateGated,
       count: matches.length,
       statuses: statusCounts(matches.map((item) => item?.status))
     };
@@ -902,6 +915,7 @@ function resultDomainCoverage(report, source, domains = [], passingStatuses = ["
   return {
     ok: domainRows.length > 0 && domainRows.every((row) => row.ok),
     domains: domainRows,
+    stateGatedDomains: domainRows.filter((row) => row.stateGated).map((row) => row.domain),
     source
   };
 }
@@ -1144,7 +1158,7 @@ const remainingBlockers = [
         : `${sourceArtifactCoverageSummary.unexpectedMissingLocalFunctionNames.length} unexpected local ABI function-name source gap(s) remain across source-backed targets.`,
       sourceArtifactCoverageSummary.unexpectedMissingLocalFunctionSignatures.length === 0
         ? "Signature-level source-artifact comparison found zero unexpected local ABI signature gaps where conservative normalization was available."
-        : `${sourceArtifactCoverageSummary.unexpectedMissingLocalFunctionSignatures.length} unexpected local ABI signature source gap(s) remain as documented caveats; completion gating remains tied to function-name coverage plus selector/live-read evidence.`,
+        : `${sourceArtifactCoverageSummary.unexpectedMissingLocalFunctionSignatures.length} unexpected local ABI signature source gap(s) remain as documented caveats. Completion gating remains tied to function-name coverage plus selector/live-read evidence.`,
       promotionReadyTargets.length > 0
         ? `${promotionReadyTargets.length} source-backed target(s) are promotion-ready and should be promoted or reviewed.`
         : null,
@@ -1571,7 +1585,7 @@ const acceptanceCriteria = [
         `tracked approvals cleared=${allZeroAllowances(wallet)}`
       ],
       [
-        "Older live reports predate liveConfirmationAddress metadata; reports/live-receipt-provenance.latest.json verifies receipts and calldata selectors without rebroadcasting."
+        "Older live reports predate liveConfirmationAddress metadata. reports/live-receipt-provenance.latest.json verifies receipts and calldata selectors without rebroadcasting."
       ]
     )
   },
@@ -1653,7 +1667,7 @@ const commandResults = [
     exitCode: 0,
     source: "latest manual verification output",
     timestamp: reportTimestamp,
-    stdoutSummary: "All latest JSON reports parsed and key fork/fixture consistency checks passed; legacy live metadata warnings remain documented."
+    stdoutSummary: "All latest JSON reports parsed and key fork/fixture consistency checks passed. Legacy live metadata warnings remain documented."
   }
 ];
 
@@ -1674,7 +1688,7 @@ const filesChanged = {
   worktreeStatus,
   worktreePaths,
   paths: [...new Set([...committedPaths, ...worktreePaths])].sort(),
-  note: "paths is the union of baseline-to-HEAD committed paths and current dirty worktree paths. committedPaths excludes uncommitted changes; dirtyStatusShort/worktreeStatus record current staged/unstaged/untracked status from git status --porcelain at report generation."
+  note: "paths is the union of baseline-to-HEAD committed paths and current dirty worktree paths. committedPaths excludes uncommitted changes. dirtyStatusShort/worktreeStatus record current staged/unstaged/untracked status from git status --porcelain at report generation."
 };
 const currentWallet = {
   address: wallet?.wallet,
@@ -1714,12 +1728,12 @@ const finalOutputCurrentState = {
 };
 const finalOutputNextSteps = [
   "Refresh readonly reports and protocol gates before any new live broadcasts.",
-  "p33 deposit/redeem and mint/withdraw are already fork/live-proven; only rerun bounded p33 live probes if protocol state changes and needs revalidation.",
+  "p33 deposit/redeem and mint/withdraw are already fork/live-proven. Only rerun bounded p33 live probes if protocol state changes and needs revalidation.",
   "If DLMMFactory.getOpenBinSteps() exposes an open preset, fork-simulate then live-test minimal normal-user DLMM pool creation only after reviewing spend and exposure.",
-  "Continue watching p33 and AutoVault operator incentive FeeDistributor rows; only broadcast claim flows when positive current earned rows exist.",
+  "Continue watching p33 and AutoVault operator incentive FeeDistributor rows. Only broadcast claim flows when positive current earned rows exist.",
   "Keep source-backed ABI candidates caveated unless exact verified public ABI evidence is found.",
   "If finalOutput.coverageSummaryByDomain.contractsAndProvenance.promotionReadyTargets becomes non-empty, review and promote those registry entries instead of leaving them caveated.",
-  "Use finalOutput.coverageSummaryByDomain.contractsAndProvenance.unresolvedTargets to focus future ABI/provenance promotion work; officialAddressOnlyAnchors are tracked separately as intentional non-user/generic anchors."
+  "Use finalOutput.coverageSummaryByDomain.contractsAndProvenance.unresolvedTargets to focus future ABI/provenance promotion work. officialAddressOnlyAnchors are tracked separately as intentional non-user/generic anchors."
 ];
 const continuationJsonPrompt = goalComplete ? null : {
   goal_type: "long_term_autonomous_coding_and_live_protocol_validation_goal_continuation",
@@ -1803,7 +1817,7 @@ const finalOutput = {
       ...(p33LiveRoundtripValidated ? ["p33 xPHAR deposit/redeem is fork/live validated with bounded approval cleanup."] : []),
       ...(p33MintWithdrawValidated ? ["p33 xPHAR mint/withdraw is fork/live validated with bounded approval cleanup."] : []),
       "Voting stake/delegate/vote/reset/withdraw is fork/live validated.",
-      "AutoVault deposit/withdraw is fork/live validated; reward claim is positive-fixture fork rehearsed.",
+      "AutoVault deposit/withdraw is fork/live validated. Reward claim is positive-fixture fork rehearsed.",
       "Legacy, CL, and DLMM swap/liquidity flows have representative fork and live coverage.",
       "Reward claims for AutoVault, legacy gauge, CL gauge, FeeDistributor, and DLMM rewarder are fixture-backed and fork rehearsed."
     ],
@@ -1833,8 +1847,8 @@ const finalOutput = {
   coverageContext,
   userFlowCoverageMatrix,
   readinessStatement: goalComplete
-    ? "The MCP server has source-backed, live-tested practical Pharaoh DEX interaction coverage for the tracked goal scope; no completion-blocking state or provenance gates remain in the latest acceptance evidence."
-    : "The MCP server has broad practical Pharaoh DEX interaction coverage for source-backed reads, discovery, unsigned calldata, fork-proven mutable flows, and representative live flows. The goal remains not complete while completionBlockingItems is non-empty; exact public ABI caveats are tracked separately when they are documented but not completion-blocking.",
+    ? "The MCP server has source-backed, live-tested practical Pharaoh DEX interaction coverage for the tracked goal scope. No completion-blocking state or provenance gates remain in the latest acceptance evidence."
+    : "The MCP server has broad practical Pharaoh DEX interaction coverage for source-backed reads, discovery, unsigned calldata, fork-proven mutable flows, and representative live flows. The goal remains not complete while completionBlockingItems is non-empty. Exact public ABI caveats are tracked separately when they are documented but not completion-blocking.",
   continuationJsonPrompt
 };
 

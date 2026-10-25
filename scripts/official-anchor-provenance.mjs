@@ -26,49 +26,49 @@ const targetDefinitions = {
     userFacingDexSurface: false,
     expectedFunctionThemes: ["role", "schedule", "execute", "cancel"],
     exposedThrough: ["governance/offchain coordination only"],
-    recommendation: "keep official_address_only; governance scheduling/execution is not a normal Pharaoh DEX user flow"
+    recommendation: "keep official_address_only. Governance scheduling/execution is not a normal Pharaoh DEX user flow"
   },
   pharaohTeamMultisig: {
     classification: "authority_multisig",
     userFacingDexSurface: false,
     expectedFunctionThemes: [],
     exposedThrough: ["authority/provenance endpoint only"],
-    recommendation: "keep official_address_only; team multisig is not a normal Pharaoh DEX user flow"
+    recommendation: "keep official_address_only. Team multisig is not a normal Pharaoh DEX user flow"
   },
   proxyAdmin: {
     classification: "upgrade_admin",
     userFacingDexSurface: false,
     expectedFunctionThemes: ["owner", "upgrade"],
     exposedThrough: ["proxy administration only"],
-    recommendation: "keep official_address_only; upgrade administration is intentionally excluded from normal MCP user tools"
+    recommendation: "keep official_address_only. Upgrade administration is intentionally excluded from normal MCP user tools"
   },
   ramsesV3PoolDeployer: {
     classification: "cl_deployment_support",
     userFacingDexSurface: false,
     expectedFunctionThemes: [],
     exposedThrough: ["ramsesV3Factory", "ramsesV3PositionManager"],
-    recommendation: "keep official_address_only; normal CL pool creation is exposed through factory and position-manager tools"
+    recommendation: "keep official_address_only. Normal CL pool creation is exposed through factory and position-manager tools"
   },
   ramsesV3FactoryInitializedDeployer: {
     classification: "cl_initialized_deployer_or_operator",
     userFacingDexSurface: false,
     expectedFunctionThemes: [],
     exposedThrough: ["ramsesV3Factory", "ramsesV3PositionManager"],
-    recommendation: "keep official_address_only; initialized deployer/operator is not a normal user-facing contract"
+    recommendation: "keep official_address_only. Initialized deployer/operator is not a normal user-facing contract"
   },
   nonfungibleTokenPositionDescriptor: {
     classification: "nft_metadata_descriptor",
     userFacingDexSurface: false,
     expectedFunctionThemes: ["tokenURI", "metadata"],
     exposedThrough: ["ramsesV3PositionManager"],
-    recommendation: "keep official_address_only; CL position actions are exposed through RamsesV3PositionManager"
+    recommendation: "keep official_address_only. CL position actions are exposed through RamsesV3PositionManager"
   },
   usdcNative: {
     classification: "generic_token_anchor_proxy_admin_abi",
     userFacingDexSurface: false,
     expectedFunctionThemes: ["proxy_admin"],
     exposedThrough: ["erc20Read", "pharaoh_encode_approval"],
-    recommendation: "keep official_address_only with generic_erc20_read; proxy ABI is admin-only and token implementation has broad admin/minter/blacklist/pause surfaces"
+    recommendation: "keep official_address_only with generic_erc20_read. Proxy ABI is admin-only and token implementation has broad admin/minter/blacklist/pause surfaces"
   }
 };
 
@@ -278,7 +278,7 @@ console.log(stringify({
   },
   failures,
   targets,
-  caveat: "Official address-only anchors are retained for provenance, governance/admin/support cross-links, metadata, or generic token routing; they are not unresolved normal user-facing Pharaoh DEX function surfaces."
+  caveat: "Official address-only anchors are retained for provenance, governance/admin/support cross-links, metadata, or generic token routing. They are not unresolved normal user-facing Pharaoh DEX function surfaces."
 }));
 
 if (failures.length > 0) process.exit(1);

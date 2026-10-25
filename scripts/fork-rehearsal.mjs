@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   createPublicClient,
   createWalletClient,
   decodeErrorResult,
   encodeAbiParameters,
+  encodeFunctionData,
   encodePacked,
   formatEther,
   formatUnits,
@@ -43,7 +45,7 @@ if (liveBroadcast && process.env.PHAR_MCP_LIVE_CONFIRM?.toLowerCase() !== expect
   throw new Error("Live broadcast requires PHAR_MCP_LIVE_CONFIRM to equal the expendable wallet address.");
 }
 
-const transportOptions = { retryCount: 0, timeout: 120_000 };
+const transportOptions = { retryCount: 2, timeout: 240_000 };
 const publicClient = createPublicClient({ chain: avalanche, transport: http(rpcUrl, transportOptions) });
 const walletClient = createWalletClient({ account, chain: avalanche, transport: http(rpcUrl, transportOptions) });
 
@@ -140,7 +142,7 @@ function describeError(error) {
     }
   }
 
-  return { message, transactionHash, receiptStatus, selector, decoded };
+  return { message, transactionHash, receiptStatus, selector, decoded, callEvidence: error?.callEvidence };
 }
 
 function stringify(value) {
@@ -243,17 +245,116 @@ async function wait(hash) {
   return receipt;
 }
 
-async function write(label, contract, functionName, args, value = 0n, gas) {
-  const hash = await walletClient.writeContract({
-    address: contract.address,
-    abi: contract.abi,
-    functionName,
-    args,
-    value,
-    ...(gas ? { gas } : {})
+function callEvidenceFor(contract, abi, functionName, args, value) {
+  try {
+    const input = encodeFunctionData({ abi, functionName, args });
+    return {
+      to: contract.address,
+      value: value.toString(),
+      functionName,
+      args: args.map((arg) => (typeof arg === "bigint" ? arg.toString() : arg)),
+      input,
+      selector: input.slice(0, 10),
+      inputBytes: (input.length - 2) / 2,
+      inputSha256: `0x${createHash("sha256").update(input).digest("hex")}`
+    };
+  } catch {
+    return null;
+  }
+}
+
+let forkTxDeadline = 0n;
+
+async function refreshForkTxDeadline(offsetSeconds = 1800) {
+  if (liveBroadcast) {
+    forkTxDeadline = BigInt(Math.floor(Date.now() / 1000) + offsetSeconds);
+    return forkTxDeadline;
+  }
+  const block = await publicClient.getBlock();
+  forkTxDeadline = block.timestamp + BigInt(offsetSeconds);
+  return forkTxDeadline;
+}
+
+const DLMM_FORK_POOL_GAP_SECONDS = BigInt(process.env.DLMM_FORK_POOL_GAP_SECONDS ?? "1800");
+
+async function advanceForkClockForDlmmPool(steps) {
+  if (liveBroadcast) {
+    await refreshForkTxDeadline();
+    return;
+  }
+  await publicClient.request({ method: "evm_increaseTime", params: [Number(DLMM_FORK_POOL_GAP_SECONDS)] });
+  await publicClient.request({ method: "evm_mine", params: [] });
+  await refreshForkTxDeadline();
+  steps.push({
+    ok: true,
+    label: "advance fork clock past the DLMM pool heartbeat",
+    result: `evm_increaseTime ${DLMM_FORK_POOL_GAP_SECONDS.toString()}s then evm_mine`
   });
-  const receipt = await wait(hash);
-  return { ok: true, label, hash, gasUsed: receipt.gasUsed, blockNumber: receipt.blockNumber };
+}
+
+async function traceFailure(hash) {
+  if (!hash) return null;
+  try {
+    const trace = await publicClient.request({ method: "debug_traceTransaction", params: [hash, { tracer: "callTracer" }] });
+    const leaves = [];
+    const walk = (call) => {
+      if (call?.error || call?.reverted) leaves.push(`${call.to ?? "?"} ${call.type ?? ""} ${call.error ?? "reverted"}`);
+      for (const child of call?.calls ?? []) walk(child);
+    };
+    walk(trace);
+    const tx = await publicClient.getTransaction({ hash });
+    return {
+      summary: `gasUsed=${trace.gasUsed} gasLimit=${tx.gas} revertNodes=${leaves.length ? leaves.slice(0, 3).join(" | ") : "none recorded"}`,
+      gasUsed: trace.gasUsed
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function probeRevert(evidence) {
+  if (!evidence) return null;
+  try {
+    await publicClient.call({ account: account.address, to: evidence.to, data: evidence.input, value: BigInt(evidence.value) });
+    return { message: "the same call now succeeds, so the revert was state dependent at send time" };
+  } catch (error) {
+    const data = typeof error?.data === "string" ? error.data : (String(error?.shortMessage ?? error?.message ?? "").match(/0x[0-9a-fA-F]{8,}/)?.[0] ?? null);
+    return { message: error?.shortMessage ?? error?.message ?? String(error), data };
+  }
+}
+
+async function write(label, contract, functionName, args, value = 0n, gas) {
+  const evidence = callEvidenceFor(contract, contract.abi, functionName, args, value);
+  let hash;
+  try {
+    hash = await walletClient.writeContract({
+      address: contract.address,
+      abi: contract.abi,
+      functionName,
+      args,
+      value,
+      ...(gas ? { gas } : {})
+    });
+  } catch (error) {
+    error.callEvidence = evidence;
+    throw error;
+  }
+  let receipt;
+  try {
+    receipt = await wait(hash);
+  } catch (error) {
+    const probe = await probeRevert(evidence);
+    if (probe?.data) error.message = `${error.message}. Revert data: ${probe.data}`;
+    else if (probe?.message) error.message = `${error.message}. Revert probe: ${probe.message}`;
+    const trace = await traceFailure(error.transactionHash ?? hash);
+    if (trace) {
+      error.message = `${error.message}. Trace: ${trace.summary}`;
+      error.gasUsed = error.receipt?.gasUsed ?? trace.gasUsed;
+    }
+    error.callEvidence = evidence;
+    throw error;
+  }
+  return { ok: true, label, hash, gasUsed: receipt.gasUsed, blockNumber: receipt.blockNumber, callEvidence: evidence };
 }
 
 async function approve(token, spender, amount) {
@@ -771,6 +872,7 @@ await phase("phar_xphar_p33_roundtrip", async (steps) => {
       )
     );
   }
+  await step(steps, "revoke p33 xPHAR allowance", () => approve(XPHAR, P33, 0n));
 });
 
 await phase("p33_mint_withdraw_roundtrip", async (steps) => {
@@ -1154,9 +1256,10 @@ await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
 });
 
 await phase("dlmm_swap_lp_remove", async (steps) => {
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + 1800);
+  await refreshForkTxDeadline();
   const nativeSwapAmount = parseEther("0.001");
   const path = { pairBinSteps: [5n], versions: [2], tokenPath: [WAVAX, USDC] };
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactNATIVEForTokens",
@@ -1164,7 +1267,7 @@ await phase("dlmm_swap_lp_remove", async (steps) => {
       "DLMM swapExactNATIVEForTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactNATIVEForTokens",
-      [1n, path, account.address, deadline],
+      [1n, path, account.address, forkTxDeadline],
       nativeSwapAmount
     )
   );
@@ -1192,7 +1295,7 @@ await phase("dlmm_swap_lp_remove", async (steps) => {
     distributionY: [amountY === 0n ? 0n : parseEther("1")],
     to: account.address,
     refundTo: account.address,
-    deadline
+    deadline: forkTxDeadline
   };
   await readStep(steps, "DLMM off-active liquidity parameters", async () => ({
     router: DLMM_ROUTER,
@@ -1210,6 +1313,8 @@ await phase("dlmm_swap_lp_remove", async (steps) => {
   if (amountY > 0n) {
     await step(steps, "approve USDC -> DLMM router", () => approve(USDC, DLMM_ROUTER, amountY));
   }
+  await advanceForkClockForDlmmPool(steps);
+  liquidityParameters.deadline = forkTxDeadline;
   await step(
     steps,
     "DLMM addLiquidityNATIVE off-active bin",
@@ -1252,6 +1357,7 @@ await phase("dlmm_swap_lp_remove", async (steps) => {
         [DLMM_ROUTER, true]
       )
     );
+    await advanceForkClockForDlmmPool(steps);
     await step(
       steps,
       "DLMM removeLiquidityNATIVE off-active bin",
@@ -1259,7 +1365,7 @@ await phase("dlmm_swap_lp_remove", async (steps) => {
         "DLMM removeLiquidityNATIVE off-active bin",
         { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
         "removeLiquidityNATIVE",
-        [USDC, 5, 0n, 0n, [liquidityBinId], [binBalance], account.address, deadline]
+        [USDC, 5, 0n, 0n, [liquidityBinId], [binBalance], account.address, forkTxDeadline]
       )
     );
     const balanceAfterRemove = await readStep(steps, "DLMM off-active bin balance after remove", () => publicClient.readContract({
@@ -1295,7 +1401,6 @@ await phase("dlmm_swap_variants", async (steps) => {
     return { status: "partial", reason: "DLMM swap variant coverage is fork-only." };
   }
 
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + 1800);
   const nativeToUsdcPath = { pairBinSteps: [5n], versions: [2], tokenPath: [WAVAX, USDC] };
   const usdcToNativePath = { pairBinSteps: [5n], versions: [2], tokenPath: [USDC, WAVAX] };
   const usdcAmountIn = parseUnits("0.005", 6);
@@ -1311,6 +1416,7 @@ await phase("dlmm_swap_variants", async (steps) => {
     args: [DLMM_POOL, smallUsdcOut, true]
   }));
   const nativeAmountInMax = BigInt(nativeExactOutQuote[0]) * exactOutBufferBps / 10_000n + 1n;
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapNATIVEForExactTokens",
@@ -1318,10 +1424,11 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapNATIVEForExactTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapNATIVEForExactTokens",
-      [smallUsdcOut, nativeToUsdcPath, account.address, deadline],
+      [smallUsdcOut, nativeToUsdcPath, account.address, forkTxDeadline],
       nativeAmountInMax
     )
   );
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactNATIVEForTokensSupportingFeeOnTransferTokens",
@@ -1329,7 +1436,7 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapExactNATIVEForTokensSupportingFeeOnTransferTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactNATIVEForTokensSupportingFeeOnTransferTokens",
-      [1n, nativeToUsdcPath, account.address, deadline],
+      [1n, nativeToUsdcPath, account.address, forkTxDeadline],
       parseEther("0.0001")
     )
   );
@@ -1353,6 +1460,7 @@ await phase("dlmm_swap_variants", async (steps) => {
   const tokenVariantApproval = [parseUnits("0.1", 6), maxUsdcForNativeOut + maxUsdcForTokenOut + usdcAmountIn * 4n]
     .reduce((max, value) => value > max ? value : max, 0n);
   await step(steps, "approve USDC -> DLMM router for swap variants", () => approve(USDC, DLMM_ROUTER, tokenVariantApproval));
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapTokensForExactNATIVE",
@@ -1360,7 +1468,7 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapTokensForExactNATIVE",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapTokensForExactNATIVE",
-      [smallNativeOut, maxUsdcForNativeOut, usdcToNativePath, account.address, deadline]
+      [smallNativeOut, maxUsdcForNativeOut, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
   const usdcExactTokenQuoteAfterNative = await readStep(steps, "DLMM variant quote USDC exact-out WAVAX after native exact-out", () => publicClient.readContract({
@@ -1371,6 +1479,7 @@ await phase("dlmm_swap_variants", async (steps) => {
   }));
   maxUsdcForTokenOut = [BigInt(usdcExactTokenQuoteAfterNative[0]) * exactOutBufferBps / 10_000n + 1n, exactOutUsdcMaxFloor]
     .reduce((max, value) => value > max ? value : max, 0n);
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapTokensForExactTokens",
@@ -1378,9 +1487,10 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapTokensForExactTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapTokensForExactTokens",
-      [smallNativeOut, maxUsdcForTokenOut, usdcToNativePath, account.address, deadline]
+      [smallNativeOut, maxUsdcForTokenOut, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactTokensForNATIVE",
@@ -1388,9 +1498,10 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapExactTokensForNATIVE",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactTokensForNATIVE",
-      [usdcAmountIn, 1n, usdcToNativePath, account.address, deadline]
+      [usdcAmountIn, 1n, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactTokensForNATIVESupportingFeeOnTransferTokens",
@@ -1398,9 +1509,10 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapExactTokensForNATIVESupportingFeeOnTransferTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactTokensForNATIVESupportingFeeOnTransferTokens",
-      [usdcAmountIn, 1n, usdcToNativePath, account.address, deadline]
+      [usdcAmountIn, 1n, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactTokensForTokens",
@@ -1408,9 +1520,10 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapExactTokensForTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactTokensForTokens",
-      [usdcAmountIn, 1n, usdcToNativePath, account.address, deadline]
+      [usdcAmountIn, 1n, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
+  await advanceForkClockForDlmmPool(steps);
   await step(
     steps,
     "DLMM swapExactTokensForTokensSupportingFeeOnTransferTokens",
@@ -1418,7 +1531,7 @@ await phase("dlmm_swap_variants", async (steps) => {
       "DLMM swapExactTokensForTokensSupportingFeeOnTransferTokens",
       { address: DLMM_ROUTER, abi: contractAbis.dlmmRouter },
       "swapExactTokensForTokensSupportingFeeOnTransferTokens",
-      [usdcAmountIn, 1n, usdcToNativePath, account.address, deadline]
+      [usdcAmountIn, 1n, usdcToNativePath, account.address, forkTxDeadline]
     )
   );
   await step(steps, "revoke DLMM router USDC approval after swap variants", () => approve(USDC, DLMM_ROUTER, 0n));

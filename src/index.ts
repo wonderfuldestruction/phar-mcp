@@ -83,10 +83,10 @@ const mcpServer = new McpServer(
   },
   {
     instructions: [
-      "Readonly Pharaoh DEX MCP on Avalanche C-Chain. This server never signs, sends, or broadcasts; all calldata is unsigned.",
+      "Readonly Pharaoh DEX MCP on Avalanche C-Chain. This server never signs, sends, or broadcasts. All calldata is unsigned.",
       "Pass big integers as decimal strings.",
       "Flow: readonly read -> required_approvals -> build_tx -> simulate_tx.",
-      "Lean profile (default) exposes generic read/build tools plus domain planners; set PHARMCP_PROFILE=full for per-domain builder and validation-report tools."
+      "Lean profile (default) exposes generic read/build tools plus domain planners. Set PHARMCP_PROFILE=full for per-domain builder and validation-report tools."
     ].join(" ")
   }
 );
@@ -433,7 +433,7 @@ server.tool(
   "pharaoh_vote_build_tx",
   "Encode unsigned calldata for voteModule staking/delegation actions and voter voting, claiming, and distribution actions.",
   {
-    action: workflowEnum(voteBuildActions).describe("Workflow action. claimClGaugeRewards uses the 3-arg overload; claimClGaugeRewardsWithNfpManagers uses the 4-arg overload whose fourth argument is NFP manager addresses per gauge. claimClGaugeRewardsWithReceivers is a deprecated compatibility alias."),
+    action: workflowEnum(voteBuildActions).describe("Workflow action. claimClGaugeRewards uses the 3-arg overload. claimClGaugeRewardsWithNfpManagers uses the 4-arg overload whose fourth argument is NFP manager addresses per gauge. claimClGaugeRewardsWithReceivers is a deprecated compatibility alias."),
     args: workflowArgsSchema
   },
   async ({ action, args }) => jsonResult(buildMappedWorkflowTx(action, voteActionMap, { args }))
@@ -489,7 +489,7 @@ server.tool(
   "pharaoh_p33_build_tx",
   "Encode unsigned calldata for p33 ERC4626 deposit/mint/withdraw/redeem and automation actions.",
   {
-    action: workflowEnum(p33Actions).describe("p33 action. deposit/mint/withdraw/redeem are ERC4626-compatible; claim/compound/vote actions are operator or protocol flows where contract permissions apply."),
+    action: workflowEnum(p33Actions).describe("p33 action. deposit/mint/withdraw/redeem are ERC4626-compatible. Claim/compound/vote actions are operator or protocol flows where contract permissions apply."),
     args: workflowArgsSchema
   },
   async ({ action, args }) => jsonResult(buildMappedWorkflowTx(action, p33ActionMap, { args }))
@@ -590,7 +590,7 @@ server.tool(
 // --- read tools ---
 
   "pharaoh_acceptance_status_read",
-  "Read the latest local coverage-aware acceptance and continuation status report. Use this for long-horizon planning; use pharaoh_validation_readiness_read for fresh live actionability.",
+  "Read the latest local coverage-aware acceptance and continuation status report. Use this for long-horizon planning. Use pharaoh_validation_readiness_read for fresh live actionability.",
   {
     includeContinuationPrompt: z.boolean().optional().describe("Include the full continuation JSON prompt from reports/acceptance-audit.latest.json."),
     includeCompletionBlockers: z.boolean().optional().describe("Include completionBlockingItems. Defaults true."),
@@ -683,7 +683,7 @@ server.tool(
     pair: z.string().optional().describe("Optional DLMM pair address override."),
     dlmmVersion: bigIntLikeSchema.optional().describe("DLMM path version. Defaults 2."),
     hops: z.array(z.object({
-      tokenIn: z.string().describe("Hop input token. Use native AVAX only for route endpoints; planner wraps it to WAVAX for pool/path discovery."),
+      tokenIn: z.string().describe("Hop input token. Use native AVAX only for route endpoints. Planner wraps it to WAVAX for pool/path discovery."),
       tokenOut: z.string().describe("Hop output token. Each hop output must match the next hop input after native AVAX wrapping."),
       stable: z.boolean().optional().describe("Legacy route stable flag for this hop. Defaults to top-level stable or false."),
       tickSpacing: bigIntLikeSchema.optional().describe("CL route tick spacing for this hop. Defaults to top-level tickSpacing when supplied."),
@@ -744,8 +744,8 @@ server.tool(
     deadline: bigIntLikeSchema.optional().describe("UniversalRouter execute deadline. Defaults to now + 1800 seconds."),
     hops: z.array(z.object({
       protocol: z.enum(["legacy", "cl"]),
-      tokenIn: z.string().describe("Hop input token. Native AVAX is only valid for the first hop endpoint; internal hops should use WAVAX."),
-      tokenOut: z.string().describe("Hop output token. Native AVAX is only valid for the last hop endpoint; internal hops should use WAVAX."),
+      tokenIn: z.string().describe("Hop input token. Native AVAX is only valid for the first hop endpoint. Internal hops should use WAVAX."),
+      tokenOut: z.string().describe("Hop output token. Native AVAX is only valid for the last hop endpoint. Internal hops should use WAVAX."),
       stable: z.boolean().optional().describe("Required for legacy hops. false=volatile, true=stable."),
       tickSpacing: bigIntLikeSchema.optional().describe("Required for CL hops.")
     })).min(2).max(6).describe("Continuous route hops. Must include at least one legacy hop and one CL hop."),
@@ -942,7 +942,7 @@ server.tool(
     sqrtPriceLimitX96: bigIntLikeSchema.optional(),
     stable: z.boolean().optional().describe("Required for mixedRouteQuoterV1 quoteExactInputSingleV2 legacy-pair quotes."),
     preflight: z.boolean().optional().describe("When true/default for V3 single-hop quotes, reads factory/pool state before calling the quoter and returns structured blockers."),
-    staticAccount: z.string().optional().describe("Optional account used for viem simulateContract; defaults to a nonzero placeholder."),
+    staticAccount: z.string().optional().describe("Optional account used for viem simulateContract. Defaults to a nonzero placeholder."),
     blockTag: blockTagSchema.optional()
   },
   async (input) => jsonResult(await clQuote(publicClient, input as Parameters<typeof clQuote>[1]))
@@ -954,13 +954,13 @@ server.tool(
   "pharaoh_gauge_build_tx",
   "Encode unsigned calldata for legacy gauge factory creation, CL gauge factory creation, deployed legacy gauge calls, and deployed GaugeV3 calls.",
   {
-    action: workflowEnum(gaugeActions).describe("Gauge action. createGauge targets legacyGaugeFactory; createClGauge targets clGaugeFactory; legacy* and CL GaugeV3 instance actions require addressOverride."),
+    action: workflowEnum(gaugeActions).describe("Gauge action. createGauge targets legacyGaugeFactory. createClGauge targets clGaugeFactory. Legacy* and CL GaugeV3 instance actions require addressOverride."),
     args: workflowArgsSchema,
     addressOverride: z.string().optional().describe("Required for deployed legacyGauge or clGaugeV3 instance calls. Must be the deployed gauge address, not the implementation/template address.")
   },
   async ({ action, args, addressOverride }) => {
     if ((action === "createGauge" || action === "createClGauge") && addressOverride !== undefined) {
-      throw new Error(`${action} targets a registered factory address; do not pass addressOverride for that action.`);
+      throw new Error(`${action} targets a registered factory address. Do not pass addressOverride for that action.`);
     }
 
     return jsonResult(buildMappedWorkflowTx(action, gaugeActionMap, { args, addressOverride }));
@@ -976,7 +976,7 @@ server.tool(
     domain: z.enum(["legacyGauge", "clGauge", "feeDistributor", "dlmmRewarder", "autoVault", "p33"]),
     action: z.string().describe("Read action or function name, for example earned, getRewardTokens, rewardData, getPendingRewards, getOutputTokens."),
     addressOverride: z.string().optional().describe("Required for deployed gauge, FeeDistributor, or DLMM rewarder instances."),
-    args: z.array(z.unknown()).optional().describe("Optional raw ABI args; when omitted, common actions use named fields."),
+    args: z.array(z.unknown()).optional().describe("Optional raw ABI args. When omitted, common actions use named fields."),
     account: z.string().optional(),
     token: z.string().optional(),
     outputToken: z.string().optional().describe("AutoVault output token for getInputBudget/totalSupplyPerOutput helpers."),
@@ -1039,7 +1039,7 @@ server.tool(
   "pharaoh_dlmm_build_tx",
   "Encode unsigned calldata for DLMM router/factory liquidity and swap actions, DLMM pool bin-token actions, and DLMM rewarder claims.",
   {
-    action: workflowEnum(dlmmActions).describe("DLMM action. Pool and rewarder instance actions require addressOverride; router/factory actions use registered addresses."),
+    action: workflowEnum(dlmmActions).describe("DLMM action. Pool and rewarder instance actions require addressOverride. router/factory actions use registered addresses."),
     args: workflowArgsSchema,
     value: workflowValueSchema,
     addressOverride: z.string().optional().describe("Required for deployed DLMM pool or rewarder instance actions.")

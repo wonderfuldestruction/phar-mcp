@@ -104,7 +104,7 @@ const report = {
     address: clGauge,
     feeDistributor: clFeeDistributor,
     rewardTokens: clRewardTokens,
-    note: "Wallet has no active CL NFT after validation mint/decrease/collect/burn; per-token rewards require a tokenId."
+    note: "Wallet has no active CL NFT after validation mint/decrease/collect/burn. Per-token rewards require a tokenId."
   },
   feeDistributor: {
     address: clFeeDistributor,
@@ -121,7 +121,7 @@ const report = {
     pendingRewardsNoIds: dlmmRewarder.ok && dlmmRewarder.result !== "0x0000000000000000000000000000000000000000"
       ? await read(dlmmRewarder.result, contractAbis.dlmmRewarder, "getPendingRewards", [wallet, []])
       : undefined,
-    note: "Wallet has no active DLMM bin balance after validation add/remove; reward claims require bin ids with pending rewards."
+    note: "Wallet has no active DLMM bin balance after validation add/remove. Reward claims require bin ids with pending rewards."
   },
   p33: {
     balanceOf: await read(contractRegistry.p33.address, contractAbis.p33, "balanceOf", [wallet]),

@@ -119,7 +119,7 @@ try {
     ok: true,
     label: "simulate xPHAR exit",
     result: simulated.result,
-    note: "exit(uint256) spends xPHAR from the caller directly; no ERC20 approval is required."
+    note: "exit(uint256) spends xPHAR from the caller directly. No ERC20 approval is required."
   });
 
   if (liveBroadcast) {

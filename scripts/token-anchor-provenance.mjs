@@ -113,7 +113,7 @@ async function wavaxProvenance() {
     },
     metadata,
     recommendation: exactAbi.ok && entry.status === "verified_abi_first_pass"
-      ? "keep verified_abi_first_pass; WAVAX exact public ABI is a small user-facing ERC20 wrapping surface"
+      ? "keep verified_abi_first_pass. WAVAX exact public ABI is a small user-facing ERC20 wrapping surface"
       : "review WAVAX registry status or local ABI"
   };
 }
@@ -156,7 +156,7 @@ async function usdcProvenance() {
     },
     metadata,
     recommendation: proxyIsAdminOnly && adminSurfaceNames.length > 0
-      ? "keep official_address_only with generic_erc20_read; proxy ABI is admin-only and implementation ABI includes admin/minter/blacklist/pause surfaces"
+      ? "keep official_address_only with generic_erc20_read. Proxy ABI is admin-only and implementation ABI includes admin/minter/blacklist/pause surfaces"
       : "review USDC registry status and implementation ABI"
   };
 }

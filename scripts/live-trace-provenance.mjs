@@ -194,25 +194,45 @@ async function probeMethod(methodSpec, samples) {
 }
 
 const liveReceipts = readJson("live-receipt-provenance.latest.json");
+const evidenceScope = liveReceipts?.summary?.evidenceScope ?? "mainnet";
+const mainnetReceiptTransactions = (liveReceipts?.transactions ?? []).filter((tx) => tx.scope !== "fork");
+const forkTransactionCount = Number(liveReceipts?.summary?.forkTxCount ?? 0);
 const chainId = await client.getChainId();
 const blockNumber = await client.getBlockNumber();
-const samples = representativeTransactions(liveReceipts);
+const samples = representativeTransactions({ transactions: mainnetReceiptTransactions });
+const scopeFindings = [];
+if (mainnetReceiptTransactions.length === 0) {
+  scopeFindings.push({ reason: "live receipt provenance found no mainnet-scoped transaction, so no mainnet trace sample exists" });
+}
+if (forkTransactionCount > 0) {
+  scopeFindings.push({ evidenceScope: "fork", count: forkTransactionCount, reason: "fork scope transactions have no mainnet trace" });
+}
 const methodResults = [];
 for (const methodSpec of traceMethods) {
   methodResults.push(await probeMethod(methodSpec, samples));
 }
 const anyTraceSupported = methodResults.some((result) => result.successCount > 0);
 const allTraceMethodsUnavailable = methodResults.every((result) => result.status === "unavailable_on_rpc");
-const fallbackComplete = liveReceipts?.ok === true &&
-  Number(liveReceipts?.summary?.decodedFunctionCount ?? 0) === Number(liveReceipts?.summary?.txCount ?? -1) &&
+const mainnetTxCount = Number(liveReceipts?.summary?.mainnetTxCount ?? mainnetReceiptTransactions.length);
+const fallbackComplete = mainnetTxCount > 0 &&
+  Number(liveReceipts?.summary?.decodedFunctionCount ?? 0) === mainnetTxCount &&
   Number(liveReceipts?.summary?.unknownSelectorCount ?? -1) === 0;
+const liveReceiptStatus = liveReceipts?.status ?? null;
+const liveBroadcastAuthorized = liveReceipts?.summary?.liveBroadcastAuthorized === true;
+const stateGated = mainnetTxCount === 0 && forkTransactionCount > 0 && !liveBroadcastAuthorized && liveReceiptStatus === "state_gated";
 const ok = chainId === 43114 &&
   liveReceipts?.wallet?.toLowerCase?.() === wallet &&
-  samples.length > 0 &&
-  (anyTraceSupported || (allTraceMethodsUnavailable && fallbackComplete));
+  (stateGated || (samples.length > 0 &&
+    (anyTraceSupported || (allTraceMethodsUnavailable && fallbackComplete))));
+const status = ok ? (stateGated ? "state_gated" : "verified") : "failed";
+const blocker = stateGated
+  ? "No mainnet-scoped live transaction exists, so no mainnet trace sample exists. Live broadcast needs PHAR_MCP_LIVE_CONFIRM and a funded wallet."
+  : null;
 
 console.log(stringify({
   ok,
+  status,
+  blocker,
   timestamp: new Date().toISOString(),
   chainId,
   rpcUrl,
@@ -220,6 +240,12 @@ console.log(stringify({
   wallet: `0x${wallet.slice(2)}`,
   liveReceiptTimestamp: liveReceipts?.timestamp ?? null,
   summary: {
+    evidenceScope,
+    liveBroadcastAuthorized,
+    liveReceiptStatus,
+    mainnetReceiptTransactionCount: mainnetReceiptTransactions.length,
+    forkTransactionCount,
+    scopeFindings,
     sampleCount: samples.length,
     sampledFunctionKeys: samples.map((sample) => sample.selectedFunctionKey),
     anyTraceSupported,
@@ -229,9 +255,10 @@ console.log(stringify({
     fallbackUnknownSelectorCount: liveReceipts?.summary?.unknownSelectorCount ?? null
   },
   methods: methodResults,
+  scopeFindings,
   caveat: allTraceMethodsUnavailable
     ? "The configured Avalanche RPC does not expose debug_traceTransaction or trace_transaction. Historical live transaction evidence falls back to receipt status, emitted logs, raw public calldata, selector matches, and decoded top-level function calls from reports/live-receipt-provenance.latest.json."
-    : "Trace evidence is provider-dependent. This report records supported trace summaries when available and otherwise relies on live receipt calldata provenance."
+    : "Trace evidence is provider-dependent. This report records supported trace summaries when available and otherwise relies on live receipt calldata provenance." + (forkTransactionCount > 0 ? " Fork scope transactions carry no mainnet trace and are listed in scopeFindings." : "")
 }));
 
 if (!ok) process.exit(1);

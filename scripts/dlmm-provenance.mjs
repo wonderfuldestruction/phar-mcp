@@ -368,20 +368,20 @@ function statusRecommendation(entry, exactAbiMatch, selectorExactAbiMatch, selec
   }
 
   if (selectorAddress !== targetAddress && selectorExactAbiMatch?.ok) {
-    return "eligible for proxy_implementation_verified; selector target exact public ABI matches local ABI";
+    return "eligible for proxy_implementation_verified. selector target exact public ABI matches local ABI";
   }
 
   if (exactAbiMatch?.ok) {
-    return "eligible for verified_abi_first_pass; target exact public ABI matches local ABI";
+    return "eligible for verified_abi_first_pass. Target exact public ABI matches local ABI";
   }
 
   if (selectorSummary.selectorsMissing === 0) {
     return selectorAddress !== targetAddress
-      ? "keep source_backed_abi_candidate; selector target is bytecode-backed but public exact ABI is unavailable"
-      : "keep source_backed_abi_candidate; target runtime is selector-backed but public exact ABI is unavailable";
+      ? "keep source_backed_abi_candidate. selector target is bytecode-backed but public exact ABI is unavailable"
+      : "keep source_backed_abi_candidate. Target runtime is selector-backed but public exact ABI is unavailable";
   }
 
-  return "investigate local ABI; one or more selectors were not found in the target runtime selected for this report";
+  return "investigate local ABI. One or more selectors were not found in the target runtime selected for this report";
 }
 
 function liveReadEvidence(liveReads) {
@@ -424,7 +424,7 @@ function provenanceGate(definition, entry, exactAbi, selectorExactAbi, selectorS
   const promotionEligible = entry.status === "source_backed_abi_candidate" &&
     selectorComplete &&
     readsEvidence.failedCount === 0 &&
-    (selectorAddress !== targetAddress ? selectorExactPublicAbiVerified : exactPublicAbiVerified);
+    (checkAddressKind === "target_runtime" ? exactPublicAbiVerified : checkAddressKind === "selector_target" ? selectorExactPublicAbiVerified : false);
   const promotionBlockers = dlmmPromotionBlockers(
     exactAbi,
     selectorExactAbi,
@@ -620,7 +620,7 @@ const targetDefinitions = [
       ["getSwapOut", [1_000_000_000_000_000n, true]],
       ["isApprovedForAll", [wallet, contractRegistry.dlmmRouter.address]]
     ],
-    note: "Selectors are checked against the registered DLMMPool implementation; live reads are run through the deployed WAVAX/USDC binStep 5 pool clone."
+    note: "Selectors are checked against the registered DLMMPool implementation. Live reads are run through the deployed WAVAX/USDC binStep 5 pool clone."
   },
   {
     key: "dlmmWavaxUsdc5Pool",
@@ -652,7 +652,7 @@ const targetDefinitions = [
         ["getPendingRewards", [wallet, []]]
       ]
       : [],
-    note: "Selectors are checked against the registered rewarder implementation; live reads use the rewarder registered for the known rewarded DLMM pool."
+    note: "Selectors are checked against the registered rewarder implementation. Live reads use the rewarder registered for the known rewarded DLMM pool."
   }
 ];
 
@@ -684,6 +684,8 @@ const linkFailures = [
     : `No rewarder registered for known rewarded pool ${DLMM_REWARDED_POOL}`
 ].filter(Boolean);
 
+const verifiedTargetKeys = targets.filter((target) => target.status === "verified_abi_first_pass").map((target) => target.key);
+const sourceBackedTargetKeys = targets.filter((target) => target.status === "source_backed_abi_candidate").map((target) => target.key);
 const report = {
   timestamp: new Date().toISOString(),
   chainId: 43114,
@@ -714,7 +716,13 @@ const report = {
     liveReadFailures,
     linkFailures
   },
-  caveat: "DLMMRewarderFactory exact-matches a verified public ABI; DLMM router, factory, pool implementation/clone, and rewarder implementation remain source-backed and selector-backed where public exact ABIs are unavailable. Normal MCP tools remain unsigned calldata builders only.",
+  caveat: [
+    verifiedTargetKeys.length > 0 ? `${verifiedTargetKeys.join(", ")} exact-match verified public ABIs.` : null,
+    sourceBackedTargetKeys.length > 0
+      ? `${sourceBackedTargetKeys.join(", ")} ${sourceBackedTargetKeys.length === 1 ? "remains" : "remain"} source-backed and selector-backed where public exact ABIs are unavailable.`
+      : null,
+    "Normal MCP tools remain unsigned calldata builders only."
+  ].filter(Boolean).join(" "),
   targets
 };
 

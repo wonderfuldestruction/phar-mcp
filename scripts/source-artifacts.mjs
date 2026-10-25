@@ -131,7 +131,7 @@ const expectedLocalFunctionNamesMissingFromSource = {
       "setVoter",
       "voter"
     ],
-    reason: "The deployed Pharaoh DLMMFactory ABI includes Pharaoh protocol-share and voter extensions that are selector/live-read backed; no non-Pharaoh upstream source artifact is used for DLMM provenance."
+    reason: "The deployed Pharaoh DLMMFactory ABI includes Pharaoh protocol-share and voter extensions that are selector/live-read backed. No non-Pharaoh upstream source artifact is used for DLMM provenance."
   }
 };
 
@@ -674,7 +674,7 @@ export async function sourceArtifactEvidence(key, { localFunctionSignatures = []
 	      localFunctionNameCoverage: localFunctionNames.length === 0 ? 0 : commonFunctionNames.length / localFunctionNames.length,
 	      localFunctionSignatureCoverage: localFunctionSignatures.length === 0 ? 0 : commonFunctionSignatures.length / localFunctionSignatures.length,
 	      localErrorNameCoverage: localErrorNames.length === 0 ? null : commonErrorNames.length / localErrorNames.length,
-	      comparisonScope: "Signature-level comparison where pinned Solidity source parameter types can be conservatively normalized, plus name-level comparison against explicit functions and public state-variable ABI getters; selector bytecode checks remain the authoritative runtime evidence."
+	      comparisonScope: "Signature-level comparison where pinned Solidity source parameter types can be conservatively normalized, plus name-level comparison against explicit functions and public state-variable ABI getters. Selector bytecode checks remain the authoritative runtime evidence."
 	    }
 	  };
 }

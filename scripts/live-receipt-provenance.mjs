@@ -7,6 +7,7 @@ import { avalanche } from "viem/chains";
 const reportDir = "reports";
 const rpcUrl = process.env.AVALANCHE_RPC_URL ?? "https://api.avax.network/ext/bc/C/rpc";
 const wallet = (process.env.PHAR_MCP_WALLET ?? "0x0000000000000000000000000000000000000000").toLowerCase();
+const localRpcUrlPattern = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/;
 const client = createPublicClient({ chain: avalanche, transport: http(rpcUrl, { timeout: 120_000, retryCount: 1 }) });
 const liveSources = [
   { file: "live-broadcast.latest.json", stepPhase: "live_broadcast" },
@@ -241,6 +242,8 @@ function summarizeCall(transaction) {
 
 function txHashesFromReport(source, report) {
   const out = [];
+  const sourceScope = source.scope ?? "mainnet";
+  const sourceRpcUrl = source.sourceRpcUrl ?? null;
   for (const [phaseIndex, phase] of (report?.phases ?? []).entries()) {
     for (const [stepIndex, step] of (phase.steps ?? []).entries()) {
       if (step?.hash) {
@@ -249,6 +252,8 @@ function txHashesFromReport(source, report) {
           sourcePath: `phases.${phaseIndex}.steps.${stepIndex}.hash`,
           sourceTimestamp: report.timestamp ?? null,
           sourceMode: report.mode ?? null,
+          sourceRpcUrl,
+          scope: sourceScope,
           phase: phase.name,
           label: step.label,
           hash: step.hash,
@@ -264,6 +269,8 @@ function txHashesFromReport(source, report) {
         sourcePath: `steps.${stepIndex}.hash`,
         sourceTimestamp: report.timestamp ?? null,
         sourceMode: report.mode ?? null,
+        sourceRpcUrl,
+        scope: sourceScope,
         phase: source.stepPhase,
         label: step.label,
         hash: step.hash,
@@ -275,6 +282,21 @@ function txHashesFromReport(source, report) {
 }
 
 async function txEvidence(item, chainId) {
+  if (item.scope === "fork") {
+    // The source report was written by a run against a local fork.
+    // Those transactions never reach mainnet, so a mainnet fetch cannot prove them.
+    return {
+      ...item,
+      ok: null,
+      chainId,
+      chainVerified: false,
+      reason: "source report recorded a local fork RPC URL, so this transaction has no mainnet receipt",
+      checks: {
+        reportedGasUsed: item.reportedGasUsed,
+        gasUsedMatches: null
+      }
+    };
+  }
   try {
     const [transaction, receipt] = await Promise.all([
       client.getTransaction({ hash: item.hash }),
@@ -293,6 +315,7 @@ async function txEvidence(item, chainId) {
       ...item,
       ok: statusOk && fromMatchesWallet && receiptFromMatchesWallet && receiptHashMatches && blockHashMatches && blockNumberMatches && gasUsedMatches,
       chainId,
+      chainVerified: true,
       transaction: {
         from: transaction.from,
         to: transaction.to,
@@ -349,12 +372,17 @@ async function txEvidence(item, chainId) {
   }
 }
 
-const sourceReports = liveSources.map((source) => ({ ...source, report: readJson(source.file) }));
+const sourceReports = liveSources.map((source) => {
+  const report = readJson(source.file);
+  const sourceRpcUrl = typeof report?.rpcUrl === "string" ? report.rpcUrl : null;
+  const scope = report && localRpcUrlPattern.test(sourceRpcUrl ?? "") ? "fork" : "mainnet";
+  return { ...source, report, sourceRpcUrl, scope };
+});
 const sourceFailures = sourceReports
   .flatMap((source) => {
     if (source.optional && !source.report) return [];
     return [
-      source.report?.mode === "live" ? null : { source: `reports/${source.file}`, reason: `expected mode=live, got ${source.report?.mode ?? "missing"}` },
+      ["live", "fork", "simulation"].includes(source.report?.mode) ? null : { source: `reports/${source.file}`, reason: `expected mode=live, fork, or simulation, got ${source.report?.mode ?? "missing"}` },
       source.report?.wallet?.toLowerCase?.() === wallet ? null : { source: `reports/${source.file}`, reason: `expected wallet ${wallet}, got ${source.report?.wallet ?? "missing"}` }
     ].filter(Boolean);
   });
@@ -372,12 +400,28 @@ for (const item of txs) {
   transactions.push(await txEvidence(item, chainId));
 }
 
+const mainnetTxEntries = transactions.filter((item) => item.scope !== "fork");
+const forkTxEntries = transactions.filter((item) => item.scope === "fork");
+const forkScopedSources = sourceReports.filter((source) =>
+  source.scope === "fork" && (!source.optional || source.report));
+const scopeFindings = forkScopedSources.map((source) => ({
+  source: `reports/${source.file}`,
+  evidenceScope: "fork",
+  sourceRpcUrl: source.sourceRpcUrl,
+  count: txs.filter((item) => item.source === `reports/${source.file}`).length,
+  reason: "source report recorded a local fork RPC URL, so its transactions have no mainnet receipt"
+}));
+const mainnetProofFindings = mainnetTxEntries.length === 0
+  ? [{ reason: "no live source is mainnet-scoped, so this report cannot prove mainnet live activity" }]
+  : [];
 const failures = [
   ...sourceFailures,
+  ...scopeFindings,
+  ...mainnetProofFindings,
   ...malformedHashes,
   ...duplicateHashes.map((item) => ({ hash: item.hash, reason: `duplicate hash appears ${item.count} times in live reports` })),
   ...transactions
-    .filter((item) => !item.ok)
+    .filter((item) => item.ok === false)
     .map((item) => ({
       source: item.source,
       phase: item.phase,
@@ -386,7 +430,7 @@ const failures = [
       reason: item.error ?? JSON.stringify(item.checks, (_, v) => typeof v === 'bigint' ? v.toString() : v)
     }))
 ];
-const sourceSummaries = Object.fromEntries(liveSources.map((source) => {
+const sourceSummaries = Object.fromEntries(sourceReports.map((source) => {
   const sourcePath = `reports/${source.file}`;
   const items = transactions.filter((item) => item.source === sourcePath);
   const knownEventCounts = {};
@@ -405,9 +449,13 @@ const sourceSummaries = Object.fromEntries(liveSources.map((source) => {
     sourcePath,
     {
       mode: sourceReports.find((item) => item.file === source.file)?.report?.mode ?? null,
+      scope: source.scope ?? "mainnet",
+      sourceRpcUrl: source.sourceRpcUrl ?? null,
       txCount: items.length,
-      okCount: items.filter((item) => item.ok).length,
-      failedCount: items.filter((item) => !item.ok).length,
+      mainnetTxCount: items.filter((item) => item.scope !== "fork").length,
+      forkTxCount: items.filter((item) => item.scope === "fork").length,
+      okCount: items.filter((item) => item.ok === true).length,
+      failedCount: items.filter((item) => item.ok === false).length,
       allFromWallet: items.every((item) => item.checks?.fromMatchesWallet === true),
       allReceiptSuccess: items.every((item) => item.checks?.statusOk === true),
       calldataCount: items.filter((item) => Number(item.call?.inputBytes ?? 0) >= 4).length,
@@ -436,15 +484,33 @@ for (const item of transactions) {
   if (item.call?.selectedFunctionKey) increment(knownFunctionCounts, item.call.selectedFunctionKey);
   if (item.call?.targetKnownContract?.key) increment(targetContractCounts, item.call.targetKnownContract.key);
 }
+const liveBroadcastAuthorized = sourceReports.some((source) =>
+  typeof source.report?.liveConfirmationAddress === "string" && source.report.liveConfirmationAddress.length > 0);
+const stateGated = mainnetTxEntries.length === 0 && forkTxEntries.length > 0 && !liveBroadcastAuthorized;
 const ok = chainId === 43114 &&
   sourceFailures.length === 0 &&
   malformedHashes.length === 0 &&
   duplicateHashes.length === 0 &&
-  transactions.length > 0 &&
-  transactions.every((item) => item.ok);
+  (mainnetTxEntries.length > 0 || stateGated) &&
+  mainnetTxEntries.every((item) => item.ok === true) &&
+  forkTxEntries.every((item) => item.chainVerified === false && typeof item.reason === "string");
+const status = ok ? (stateGated ? "state_gated" : "verified") : "failed";
+const blocker = stateGated
+  ? "No recorded live source used a mainnet RPC, so this report cannot prove mainnet live activity. Live broadcast needs PHAR_MCP_LIVE_CONFIRM and a funded wallet."
+  : null;
+const requirements = stateGated
+  ? [
+      "run a live broadcast with PHAR_MCP_LIVE_CONFIRM set to a funded wallet address",
+      "record the mainnet RPC URL inside each live source report",
+      "re-run this report so every mainnet-scoped hash has a mainnet receipt"
+    ]
+  : [];
 
 console.log(stringify({
   ok,
+  status,
+  blocker,
+  requirements,
   timestamp: new Date().toISOString(),
   chainId,
   rpcUrl,
@@ -452,6 +518,14 @@ console.log(stringify({
   wallet: `0x${wallet.slice(2)}`,
   summary: {
     sourceReportCount: liveSources.length,
+    evidenceScope: forkTxEntries.length === 0 ? "mainnet" : mainnetTxEntries.length === 0 ? "fork" : "mixed",
+    mainnetTxCount: mainnetTxEntries.length,
+    forkTxCount: forkTxEntries.length,
+    mainnetVerifiedCount: mainnetTxEntries.filter((item) => item.chainVerified === true).length,
+    scopeFindingCount: scopeFindings.length,
+    liveBroadcastAuthorized,
+    mainnetProofDomains: [...new Set(mainnetTxEntries.map((item) => item.source))],
+    forkScopedDomains: forkScopedSources.map((source) => `reports/${source.file}`),
     txCount: transactions.length,
     uniqueHashCount: new Set(transactions.map((item) => item.hash)).size,
     successCount: transactions.filter((item) => item.checks?.statusOk === true).length,
@@ -478,7 +552,7 @@ console.log(stringify({
   },
   failures,
   transactions,
-  caveat: "This report verifies historical live transaction hashes on Avalanche mainnet without rebroadcasting any transaction. It records public calldata, calldata hashes, target contract labels, function selectors, receipt log addresses/topics, and labels common event selectors, but it does not fully decode every protocol-specific event argument or prove business-level state deltas beyond what the original live reports recorded."
+  caveat: "This report proves live transaction hashes only when the source report used a mainnet RPC. A source report with a local fork RPC URL is fork scope. Fork scope transactions have no mainnet receipt, and this report states that instead of claiming proof. The report records public calldata, calldata hashes, target contract labels, function selectors, and receipt log topics. Common event selectors are labeled. Protocol-specific event arguments are not fully decoded. State deltas beyond the original live reports are not proved."
 }));
 
 if (!ok) process.exit(1);

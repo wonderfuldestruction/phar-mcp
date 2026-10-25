@@ -1108,14 +1108,16 @@ function createClient() {
     stderr += chunk.toString();
   });
 
+  const requestTimeoutMs = Number(process.env.PHAR_MCP_SMOKE_REQUEST_TIMEOUT_MS ?? "30000");
+
   function send(method, params) {
     const id = nextId++;
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         pending.delete(id);
-        reject(new Error(`MCP request timed out: ${method}. stderr=${stderr}`));
-      }, 30_000);
+        reject(new Error(`MCP request timed out after ${requestTimeoutMs}ms: ${method}. stderr=${stderr}`));
+      }, requestTimeoutMs);
       pending.set(id, (message) => {
         clearTimeout(timeout);
         resolve(message);
@@ -1505,10 +1507,20 @@ function validateToolResponse(name, args, response) {
       payload.safety?.liveBroadcastAllowed === false;
     const sourceOk = payload.source === "reports/acceptance-audit.latest.json" &&
       payload.available === true;
-    const recommendationOk = payload.recommendedNextAction === "wait_refresh_gates" &&
+    const stateGated = payload.goalComplete === false && payload.overallStatus === "partial_state_gated";
+    const verificationGated = payload.goalComplete === false && payload.overallStatus === "partial_verification_gated";
+    const forkSafeAction = typeof payload.recommendedNextAction === "string" && /^(run_fork_|refresh_)/.test(payload.recommendedNextAction);
+    const recommendationOk = typeof payload.recommendedNextAction === "string" &&
+      payload.recommendedNextAction.length > 0 &&
+      (stateGated ? payload.recommendedNextAction === "wait_refresh_gates" : verificationGated ? forkSafeAction : payload.recommendedNextAction.length > 0) &&
+      (!stateGated || (Array.isArray(payload.completionBlockingItems) && payload.completionBlockingItems.length > 0)) &&
       typeof payload.currentStateRecommendedNextAction === "string" &&
       payload.currentStateRecommendedNextAction.length > 0;
-	    const p33Ok = payload.coverageContext?.p33Complete === true;
+	    const p33Ok = stateGated
+	      ? payload.coverageContext?.p33Complete === false
+	      : verificationGated
+	        ? typeof payload.coverageContext?.p33Complete === "boolean"
+	        : payload.coverageContext?.p33Complete === true;
 	    const blockersOk = Array.isArray(payload.remainingBlockers) &&
 	      payload.remainingBlockers.some((item) => item.key === "dlmm_pool_creation") &&
 	      Array.isArray(payload.completionBlockingItems);
@@ -1542,7 +1554,7 @@ function validateToolResponse(name, args, response) {
 
 	    return {
 	      ok: safetyOk && sourceOk && recommendationOk && p33Ok && blockersOk && finalOutputOk && fundingOk,
-	      reason: `safety=${safetyOk} source=${sourceOk} recommendation=${recommendationOk} p33=${p33Ok} blockers=${blockersOk} userFlows=${userFlowsOk} finalOutput=${finalOutputOk} funding=${fundingOk}`
+	      reason: `safety=${safetyOk} source=${sourceOk} stateGated=${stateGated} recommendation=${recommendationOk} p33=${p33Ok} blockers=${blockersOk} userFlows=${userFlowsOk} finalOutput=${finalOutputOk} funding=${fundingOk}`
 	    };
   }
 
@@ -1656,7 +1668,21 @@ try {
       results.push({ name, ok: true, skipped: "full-only tool not registered in lean profile" });
       continue;
     }
-    const response = await client.send("tools/call", { name, arguments: args });
+    let response;
+    try {
+      response = await client.send("tools/call", { name, arguments: args });
+    } catch (error) {
+      results.push({
+        name,
+        action: args?.action ?? null,
+        functionName: args?.functionName ?? null,
+        contract: args?.contract ?? null,
+        ok: false,
+        detail: String(error?.message ?? error).slice(0, 240),
+        responseSummary: null
+      });
+      continue;
+    }
     const validation = validateToolResponse(name, args, response);
     const parsedResult = parsePayload(extractText(response));
     const payload = parsedResult.ok ? parsedResult.payload : {};

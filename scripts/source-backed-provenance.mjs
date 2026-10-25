@@ -489,22 +489,22 @@ function statusRecommendation(entry, exactAbiMatch, implementationExactAbiMatch,
   }
 
   if (implementationExactAbiMatch?.ok) {
-    return "eligible for proxy_implementation_verified; implementation exact public ABI matches local ABI";
+    return "eligible for proxy_implementation_verified. Implementation exact public ABI matches local ABI";
   }
 
   if (!implementation && exactAbiMatch?.ok) {
-    return "eligible for verified_abi_first_pass; target exact public ABI matches local ABI";
+    return "eligible for verified_abi_first_pass. Target exact public ABI matches local ABI";
   }
 
   if (selectorSummary.selectorsMissing === 0 && implementation) {
-    return "keep source_backed_abi_candidate; EIP-1967 implementation is selector-backed but public implementation ABI is unverified";
+    return "keep source_backed_abi_candidate. EIP-1967 implementation is selector-backed but public implementation ABI is unverified";
   }
 
   if (selectorSummary.selectorsMissing === 0) {
-    return "keep source_backed_abi_candidate; target runtime is selector-backed but public exact ABI is unavailable";
+    return "keep source_backed_abi_candidate. Target runtime is selector-backed but public exact ABI is unavailable";
   }
 
-  return "investigate local ABI; one or more selectors were not found in the target runtime selected for this report";
+  return "investigate local ABI. One or more selectors were not found in the target runtime selected for this report";
 }
 
 function liveReadEvidence(liveReads) {

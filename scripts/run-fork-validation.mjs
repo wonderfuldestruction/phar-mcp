@@ -15,6 +15,8 @@ const anvilArgs = [
   forkUrl,
   "--fork-block-number",
   String(latestBlock),
+  "--fork-retry-backoff",
+  process.env.PHAR_MCP_FORK_RETRY_BACKOFF_MS ?? "2000",
   "--chain-id",
   "43114",
   "--host",
@@ -38,7 +40,7 @@ function run(command, args, options = {}) {
   });
 }
 
-async function rpcReady() {
+async function rpcBlockNumber() {
   try {
     const response = await fetch(forkRpcUrl, {
       method: "POST",
@@ -46,19 +48,41 @@ async function rpcReady() {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] })
     });
     const body = await response.json();
-    return typeof body.result === "string";
+    return typeof body.result === "string" ? body.result : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+async function rpcReady() {
+  return (await rpcBlockNumber()) !== null;
+}
+
+async function assertPortFree() {
+  if (await rpcReady()) {
+    throw new Error(`Fork RPC port ${port} already serves an RPC. Stop the existing Anvil process or set PHAR_MCP_FORK_PORT to a free port.`);
+  }
+}
+
+async function assertForkBlockMatchesFixture() {
+  const block = await rpcBlockNumber();
+  if (block === null) {
+    throw new Error(`Fork RPC at ${forkRpcUrl} returned no block number after startup.`);
+  }
+  if (BigInt(block) !== BigInt(latestBlock)) {
+    throw new Error(`Fork RPC head is block ${block}, but the fixture block is ${latestBlock}. The fork is stale or served by another process.`);
+  }
+}
+
+const forkReadyTimeoutMs = Number(process.env.PHAR_MCP_FORK_READY_TIMEOUT_MS ?? "180000");
+
 async function waitForRpc() {
   const started = Date.now();
-  while (Date.now() - started < 30_000) {
+  while (Date.now() - started < forkReadyTimeoutMs) {
     if (await rpcReady()) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`Timed out waiting for Anvil fork RPC at ${forkRpcUrl}`);
+  throw new Error(`Timed out waiting for Anvil fork RPC at ${forkRpcUrl} after ${forkReadyTimeoutMs}ms`);
 }
 
 const reportScripts = [
@@ -101,6 +125,7 @@ async function runWithFreshFork(script) {
 
   try {
     await waitForRpc();
+    await assertForkBlockMatchesFixture();
     await run("npm", ["run", script], {
       env: { ...process.env, FORK_RPC_URL: forkRpcUrl }
     });
@@ -111,6 +136,8 @@ async function runWithFreshFork(script) {
     await stopAnvil(anvil);
   }
 }
+
+await assertPortFree();
 
 for (const script of reportScripts) {
   await runWithFreshFork(script);

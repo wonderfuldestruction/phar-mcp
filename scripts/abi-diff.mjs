@@ -86,7 +86,7 @@ for (const key of verifiedTargets) {
     const remoteAbi = await fetchRemoteAbi(entry.address);
     const remote = functionSignatures(remoteAbi.abi);
     if (remote.length === 0) {
-      throw new Error("remote ABI has zero functions; likely proxy/admin ABI or unavailable implementation ABI");
+      throw new Error("remote ABI has zero functions. Likely proxy/admin ABI or unavailable implementation ABI");
     }
     const local = functionSignatures(contractAbis[entry.abiKey]);
     const missing = remote.filter((signature) => !local.includes(signature));
