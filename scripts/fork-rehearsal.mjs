@@ -1143,7 +1143,6 @@ await phase("legacy_lp_add_remove", async (steps) => {
 await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
   const tickSpacing = 10;
   const amount0Desired = parseEther("0.001");
-  const amount1Desired = parseUnits("0.01", 6);
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 1800);
   const pool = await readStep(steps, "CL factory getPool WAVAX/USDC tickSpacing 10", () => publicClient.readContract({
     address: CL_FACTORY,
@@ -1171,6 +1170,9 @@ await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
   const baseTick = floorToSpacing(tick, tickSpacing);
   const tickLower = baseTick - tickSpacing * 100;
   const tickUpper = baseTick + tickSpacing * 100;
+  // Derive the USDC desired amount from the live pool price so the mint stays balanced as the price moves.
+  const sqrtPriceX96 = BigInt(slot0.sqrtPriceX96 ?? slot0[0]);
+  const amount1Desired = amount0Desired * sqrtPriceX96 * sqrtPriceX96 / (1n << 192n);
 
   await step(steps, "approve USDC -> CL position manager", () => approve(USDC, POSITION_MANAGER, amount1Desired));
   const beforeNftBalance = await readStep(steps, "CL NFT balance before mint", () => publicClient.readContract({
@@ -1196,7 +1198,7 @@ await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
         amount0Desired,
         amount1Desired,
         amount0Min: amount0Desired * 95n / 100n,
-        amount1Min: 8500n,
+        amount1Min: amount1Desired * 85n / 100n,
         recipient: account.address,
         deadline
       }],
