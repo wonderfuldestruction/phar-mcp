@@ -859,7 +859,12 @@ const p33Complete = p33LiveRoundtripValidated && p33MintWithdrawValidated;
 const p33ReadinessEvidence = readiness?.readiness?.p33LiveDepositReady?.evidence ?? null;
 const p33MintWithdrawTxCount = Number(p33MintWithdrawLiveSourceSummary.txCount ?? 0);
 const p33MintWithdrawPhases = Array.isArray(p33MintWithdrawLive.phases) ? p33MintWithdrawLive.phases : [];
-const p33MintWithdrawPhaseFailed = p33MintWithdrawPhases.some((item) => item?.status === "failed" || item?.ok === false);
+// ok=false with a non-failed status is loud unless it is an explicit protocol-lock skip that readiness confirms.
+const p33MintWithdrawPhaseFailed = p33MintWithdrawPhases.some((item) => {
+  if (item?.status === "failed") return true;
+  if (item?.ok === true) return false;
+  return !(item?.status === "partial" && p33ReadinessEvidence?.status === "blocked_protocol_locked");
+});
 const p33MintWithdrawGapState = p33MintWithdrawValidated
   ? "validated"
   : p33MintWithdrawTxCount > 0
