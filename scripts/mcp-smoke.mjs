@@ -1153,6 +1153,7 @@ function responseSummary(name, payload) {
     p33Complete: payload.coverageContext?.p33Complete === true,
     p33LiveRoundtripValidated: payload.coverageContext?.p33LiveRoundtripValidated === true,
     p33MintWithdrawGapState: payload.coverageContext?.p33MintWithdrawGapState ?? null,
+    coverageAwareRecommendedNextAction: payload.coverageContext?.coverageAwareRecommendedNextAction ?? null,
     remainingBlockerKeys: (payload.remainingBlockers ?? []).map((item) => item.key),
     completionBlockingKeys: (payload.completionBlockingItems ?? []).map((item) => item.key),
     finalOutputSummary: {
@@ -1512,10 +1513,11 @@ function validateToolResponse(name, args, response) {
     const stateGated = payload.goalComplete === false && payload.overallStatus === "partial_state_gated";
     const verificationGated = payload.goalComplete === false && payload.overallStatus === "partial_verification_gated";
     const forkSafeAction = typeof payload.recommendedNextAction === "string" && /^(run_fork_|refresh_)/.test(payload.recommendedNextAction);
-    // With no readiness gate ready, wait_refresh_gates is the correct verification-gated recommendation.
+    // Verification-gated accepts a fork-safe action, or wait_refresh_gates only when the audit's own
+    // coverage-aware derivation agrees that no readiness gate is actionable.
     const recommendationOk = typeof payload.recommendedNextAction === "string" &&
       payload.recommendedNextAction.length > 0 &&
-      (stateGated ? payload.recommendedNextAction === "wait_refresh_gates" : verificationGated ? (forkSafeAction || payload.recommendedNextAction === "wait_refresh_gates") : payload.recommendedNextAction.length > 0) &&
+      (stateGated ? payload.recommendedNextAction === "wait_refresh_gates" : verificationGated ? (forkSafeAction || (payload.recommendedNextAction === "wait_refresh_gates" && payload.coverageContext?.coverageAwareRecommendedNextAction === "wait_refresh_gates")) : payload.recommendedNextAction.length > 0) &&
       (!stateGated || (Array.isArray(payload.completionBlockingItems) && payload.completionBlockingItems.length > 0)) &&
       typeof payload.currentStateRecommendedNextAction === "string" &&
       payload.currentStateRecommendedNextAction.length > 0;

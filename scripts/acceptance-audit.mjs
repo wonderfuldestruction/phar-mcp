@@ -854,26 +854,29 @@ const p33MintWithdrawValidated = liveReceiptSourceOk("reports/p33-mint-withdraw-
 const p33Complete = p33LiveRoundtripValidated && p33MintWithdrawValidated;
 
 // Classify why the p33 mint/withdraw domain lacks validated live evidence. Consumers accept only
-// protocol-lock or no-approved-run gaps as state-gated. Wallet, failed-evidence, attempted-but-empty,
-// or incomplete-readiness gaps stay loud.
+// protocol-lock or no-approved-run gaps as state-gated. Read errors, failed phases, wallet gaps,
+// attempted-but-empty runs, or unknown readiness states stay loud.
 const p33ReadinessEvidence = readiness?.readiness?.p33LiveDepositReady?.evidence ?? null;
 const p33MintWithdrawTxCount = Number(p33MintWithdrawLiveSourceSummary.txCount ?? 0);
-const p33ReadinessEvidenceComplete =
-  typeof p33ReadinessEvidence?.protocolOpen === "boolean" &&
-  typeof p33ReadinessEvidence?.walletReadyForProbe === "boolean";
+const p33MintWithdrawPhases = Array.isArray(p33MintWithdrawLive.phases) ? p33MintWithdrawLive.phases : [];
+const p33MintWithdrawPhaseFailed = p33MintWithdrawPhases.some((item) => item?.status === "failed" || item?.ok === false);
 const p33MintWithdrawGapState = p33MintWithdrawValidated
   ? "validated"
   : p33MintWithdrawTxCount > 0
     ? "failed_evidence"
-    : !p33ReadinessEvidenceComplete
-      ? "unexplained"
-      : p33ReadinessEvidence.protocolOpen === false
+    : p33MintWithdrawPhaseFailed
+      ? "failed_phase"
+      : p33ReadinessEvidence?.status === "blocked_protocol_locked"
         ? "protocol_locked"
-        : p33ReadinessEvidence.walletReadyForProbe === false
+        : p33ReadinessEvidence?.status === "protocol_open_wallet_insufficient_balance"
           ? "wallet_unfunded"
-          : Object.keys(p33MintWithdrawLive).length > 0
-            ? "attempted_no_transactions"
-            : "no_live_run_approved";
+          : p33ReadinessEvidence?.status === "actionable_after_approval"
+            ? "wallet_needs_approval"
+            : p33ReadinessEvidence?.status === "actionable"
+              ? existsSync(reportPath("p33-mint-withdraw-live.latest.json"))
+                ? "attempted_no_transactions"
+                : "no_live_run_approved"
+              : "unexplained";
 const liveKnownFunctionCounts = liveReceipts?.summary?.knownFunctionCounts ?? {};
 const liveKnownEventCounts = liveReceipts?.summary?.knownEventCounts ?? {};
 
