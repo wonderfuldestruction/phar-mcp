@@ -852,6 +852,28 @@ const p33MintWithdrawValidated = liveReceiptSourceOk("reports/p33-mint-withdraw-
   Number(p33MintWithdrawLiveSourceSummary.knownEventCounts?.P33Deposit ?? 0) > 0 &&
   Number(p33MintWithdrawLiveSourceSummary.knownEventCounts?.P33Withdraw ?? 0) > 0;
 const p33Complete = p33LiveRoundtripValidated && p33MintWithdrawValidated;
+
+// Classify why the p33 mint/withdraw domain lacks validated live evidence. Consumers accept only
+// protocol-lock or no-approved-run gaps as state-gated. Wallet, failed-evidence, attempted-but-empty,
+// or incomplete-readiness gaps stay loud.
+const p33ReadinessEvidence = readiness?.readiness?.p33LiveDepositReady?.evidence ?? null;
+const p33MintWithdrawTxCount = Number(p33MintWithdrawLiveSourceSummary.txCount ?? 0);
+const p33ReadinessEvidenceComplete =
+  typeof p33ReadinessEvidence?.protocolOpen === "boolean" &&
+  typeof p33ReadinessEvidence?.walletReadyForProbe === "boolean";
+const p33MintWithdrawGapState = p33MintWithdrawValidated
+  ? "validated"
+  : p33MintWithdrawTxCount > 0
+    ? "failed_evidence"
+    : !p33ReadinessEvidenceComplete
+      ? "unexplained"
+      : p33ReadinessEvidence.protocolOpen === false
+        ? "protocol_locked"
+        : p33ReadinessEvidence.walletReadyForProbe === false
+          ? "wallet_unfunded"
+          : Object.keys(p33MintWithdrawLive).length > 0
+            ? "attempted_no_transactions"
+            : "no_live_run_approved";
 const liveKnownFunctionCounts = liveReceipts?.summary?.knownFunctionCounts ?? {};
 const liveKnownEventCounts = liveReceipts?.summary?.knownEventCounts ?? {};
 
@@ -1109,6 +1131,7 @@ const coverageContext = {
   p33Complete,
   p33LiveRoundtripValidated,
   p33MintWithdrawValidated,
+  p33MintWithdrawGapState,
   p33: {
     depositRedeem: p33SourceCoverage(
       "reports/p33-live.latest.json",

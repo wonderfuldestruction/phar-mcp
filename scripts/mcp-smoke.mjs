@@ -1152,6 +1152,7 @@ function responseSummary(name, payload) {
     currentStateRecommendedNextAction: payload.currentStateRecommendedNextAction ?? null,
     p33Complete: payload.coverageContext?.p33Complete === true,
     p33LiveRoundtripValidated: payload.coverageContext?.p33LiveRoundtripValidated === true,
+    p33MintWithdrawGapState: payload.coverageContext?.p33MintWithdrawGapState ?? null,
     remainingBlockerKeys: (payload.remainingBlockers ?? []).map((item) => item.key),
     completionBlockingKeys: (payload.completionBlockingItems ?? []).map((item) => item.key),
     finalOutputSummary: {
@@ -1511,19 +1512,22 @@ function validateToolResponse(name, args, response) {
     const stateGated = payload.goalComplete === false && payload.overallStatus === "partial_state_gated";
     const verificationGated = payload.goalComplete === false && payload.overallStatus === "partial_verification_gated";
     const forkSafeAction = typeof payload.recommendedNextAction === "string" && /^(run_fork_|refresh_)/.test(payload.recommendedNextAction);
+    // With no readiness gate ready, wait_refresh_gates is the correct verification-gated recommendation.
     const recommendationOk = typeof payload.recommendedNextAction === "string" &&
       payload.recommendedNextAction.length > 0 &&
-      (stateGated ? payload.recommendedNextAction === "wait_refresh_gates" : verificationGated ? forkSafeAction : payload.recommendedNextAction.length > 0) &&
+      (stateGated ? payload.recommendedNextAction === "wait_refresh_gates" : verificationGated ? (forkSafeAction || payload.recommendedNextAction === "wait_refresh_gates") : payload.recommendedNextAction.length > 0) &&
       (!stateGated || (Array.isArray(payload.completionBlockingItems) && payload.completionBlockingItems.length > 0)) &&
       typeof payload.currentStateRecommendedNextAction === "string" &&
       payload.currentStateRecommendedNextAction.length > 0;
-	    // A complete acceptance may carry a state-gated p33 mint/withdraw gap while the live p33 roundtrip is validated.
+	    // A complete acceptance may carry a state-gated p33 mint/withdraw gap: the protocol is locked
+	    // or no live run was approved, and the live roundtrip is validated. Wallet or failed-evidence gaps stay loud.
+	    const p33GapStateGated = ["protocol_locked", "no_live_run_approved"].includes(payload.coverageContext?.p33MintWithdrawGapState);
 	    const p33Ok = stateGated
 	      ? payload.coverageContext?.p33Complete === false
 	      : verificationGated
 	        ? typeof payload.coverageContext?.p33Complete === "boolean"
 	        : payload.coverageContext?.p33Complete === true ||
-	          (payload.coverageContext?.p33Complete === false && payload.coverageContext?.p33LiveRoundtripValidated === true);
+	          (payload.coverageContext?.p33Complete === false && payload.coverageContext?.p33LiveRoundtripValidated === true && p33GapStateGated);
 	    const blockersOk = Array.isArray(payload.remainingBlockers) &&
 	      payload.remainingBlockers.some((item) => item.key === "dlmm_pool_creation") &&
 	      Array.isArray(payload.completionBlockingItems);

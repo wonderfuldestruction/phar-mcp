@@ -1171,8 +1171,13 @@ await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
   const tickLower = baseTick - tickSpacing * 100;
   const tickUpper = baseTick + tickSpacing * 100;
   // Derive the USDC desired amount from the live pool price so the mint stays balanced as the price moves.
+  // Cap the USDC leg at the probe budget and scale the WAVAX leg down to keep live approvals bounded.
   const sqrtPriceX96 = BigInt(slot0.sqrtPriceX96 ?? slot0[0]);
-  const amount1Desired = amount0Desired * sqrtPriceX96 * sqrtPriceX96 / (1n << 192n);
+  const usdcProbeBudget = parseUnits("0.01", 6);
+  const priceDerivedUsdc = amount0Desired * sqrtPriceX96 * sqrtPriceX96 / (1n << 192n);
+  const usdcLegCapped = priceDerivedUsdc > usdcProbeBudget;
+  const amount1Desired = usdcLegCapped ? usdcProbeBudget : priceDerivedUsdc;
+  const amount0Effective = usdcLegCapped ? amount0Desired * usdcProbeBudget / priceDerivedUsdc : amount0Desired;
 
   await step(steps, "approve USDC -> CL position manager", () => approve(USDC, POSITION_MANAGER, amount1Desired));
   const beforeNftBalance = await readStep(steps, "CL NFT balance before mint", () => publicClient.readContract({
@@ -1182,29 +1187,48 @@ await phase("cl_lp_mint_decrease_collect_burn", async (steps) => {
     args: [account.address]
   }));
 
-  await step(
-    steps,
-    "CL mint WAVAX/USDC NFT",
-    () => write(
+  const mintStruct = {
+    token0: WAVAX,
+    token1: USDC,
+    tickSpacing,
+    tickLower,
+    tickUpper,
+    amount0Desired: amount0Effective,
+    amount1Desired,
+    amount0Min: amount0Effective * 95n / 100n,
+    amount1Min: amount1Desired * 85n / 100n,
+    recipient: account.address,
+    deadline
+  };
+  if (liveBroadcast) {
+    // Live: direct mint keeps the known-selector receipt evidence and avoids refunding unrelated native value.
+    await step(steps, "CL mint WAVAX/USDC NFT", () => write(
       "CL mint WAVAX/USDC NFT",
       { address: POSITION_MANAGER, abi: contractAbis.ramsesV3PositionManager },
       "mint",
-      [{
-        token0: WAVAX,
-        token1: USDC,
-        tickSpacing,
-        tickLower,
-        tickUpper,
-        amount0Desired,
-        amount1Desired,
-        amount0Min: amount0Desired * 95n / 100n,
-        amount1Min: amount1Desired * 85n / 100n,
-        recipient: account.address,
-        deadline
-      }],
-      amount0Desired
-    )
-  );
+      [mintStruct],
+      amount0Effective
+    ));
+  } else {
+    // Fork: exercise the atomic mint+refundETH pattern; the snapshot reverts and unused probe value returns.
+    const mintCallData = encodeFunctionData({
+      abi: contractAbis.ramsesV3PositionManager,
+      functionName: "mint",
+      args: [mintStruct]
+    });
+    const refundCallData = encodeFunctionData({
+      abi: contractAbis.ramsesV3PositionManager,
+      functionName: "refundETH",
+      args: []
+    });
+    await step(steps, "CL mint WAVAX/USDC NFT", () => write(
+      "CL mint WAVAX/USDC NFT",
+      { address: POSITION_MANAGER, abi: contractAbis.ramsesV3PositionManager },
+      "multicall",
+      [[mintCallData, refundCallData]],
+      amount0Effective
+    ));
+  }
 
   const tokenId = await readStep(steps, "CL minted tokenId", () => publicClient.readContract({
     address: POSITION_MANAGER,
